@@ -2,7 +2,7 @@
 
 A big-button touch screen for running front of house from the stage with a Behringer XR18. It runs on an Android tablet next to Mixing Station and needs no internet at the gig.
 
-- 16 channel faders, Sub and Main LR, with mutes
+- 16 channel faders, Sub and Main LR, with mutes. Hold a dB number to set that fader to 0 dB
 - Monitor, sub and effects mixes, returning to the main mix after 30 seconds untouched
 - MUTE ALL, MUTE DRUMS, MUTE INSTRUMENTS, ALL FX MUTE and BASS MUTE, flashing while on
 - Analyser across the top with the loudest frequency labelled, plus clip lights

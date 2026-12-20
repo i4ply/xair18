@@ -91,7 +91,13 @@
     font-size: clamp(11px, 1.15vw, 19px); letter-spacing: -.03em; line-height: 1.1; min-height: 44px; padding: 0 2px; flex: none; width: 100%;
     display: flex; align-items: center; justify-content: center; overflow: hidden;
   }
-  .db { font-size: clamp(14px, 1.45vw, 24px); line-height: 1; }
+  .db {
+    position: relative; overflow: hidden; flex: none; width: 100%; min-height: 40px; padding: 0; background: none;
+    font-size: clamp(14px, 1.45vw, 24px); font-weight: 900; line-height: 1; touch-action: none;
+  }
+  .db::before { content: ''; position: absolute; inset: 0; background: #14803f; transform: scaleX(0); transform-origin: left; }
+  .db.holding::before { transform: scaleX(1); transition: transform .6s linear; }
+  .db span { position: relative; }
   .track { position: relative; flex: 1; min-height: 0; touch-action: none; cursor: ns-resize; border-radius: 10px; }
   /* Travel is inset by half the cap, so the cap never leaves the track. */
   .travel { position: absolute; inset: calc(var(--cap) / 2) 0; }
@@ -170,7 +176,7 @@
     #strips .strip { gap: 3px; }
     #actions { grid-template: 1fr 1fr / repeat(3, minmax(0, 1fr)); }
     .name { font-size: clamp(11px, 2.1vw, 18px); }
-    .db { font-size: clamp(13px, 2.6vw, 22px); }
+    .db { font-size: clamp(13px, 2.6vw, 22px); min-height: 34px; }
     .mute { font-size: clamp(11px, 2vw, 17px); height: 48px; }
     .big { font-size: clamp(15px, 3.2vw, 34px); border-width: 3px; }
     .big small { font-size: clamp(12px, 2.1vw, 17px); }
@@ -222,6 +228,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const STRIP_IDS = [...Array.from({ length: 16 }, (_, i) => `ch${i + 1}`), 'sub', 'lr'];
+const UNITY = 0.75;        // fader position of 0 dB
 const HOLD_MS = 600;       // Main LR needs a hold to mute, so a stray tap can't kill the show
 const MIN_TRAVEL = 300;    // px of finger movement for full range, so short faders stay precise
 const SEND_MS = 30;        // fader message rate while dragging
@@ -322,7 +329,7 @@ for (const id of STRIP_IDS) {
   const el = document.createElement('div');
   el.className = 'strip unknown';
   el.dataset.id = id;
-  el.innerHTML = `<div class="num">${id.startsWith('ch') ? id.slice(2) : '\u00a0'}</div><button class="name"></button><div class="db">--</div>
+  el.innerHTML = `<div class="num">${id.startsWith('ch') ? id.slice(2) : '\u00a0'}</div><button class="name"></button><button class="db"><span>--</span></button>
     <div class="track" role="slider" tabindex="0" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100">
       <div class="travel"><div class="groove"><div class="fill"></div></div><div class="zero"></div><div class="cap"></div></div>
     </div>
@@ -336,7 +343,7 @@ for (const id of STRIP_IDS) {
     s.value = v;
     el.classList.toggle('unknown', v == null);
     el.style.setProperty('--v', v ?? 0);
-    s.db.textContent = dbText(v);
+    s.db.firstChild.textContent = dbText(v);
     s.track.setAttribute('aria-valuenow', Math.round((v ?? 0) * 100));
     s.track.setAttribute('aria-valuetext', `${dbText(v)} dB`);
   };
@@ -379,7 +386,25 @@ for (const id of STRIP_IDS) {
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     s.track.addEventListener(t, (e) => { if (s.drag?.pointer === e.pointerId) end(); });
   }
-  s.end = () => { end(); if (timer) flush(); };
+  // Hold the dB number to go to 0 dB. Needs a still finger, so a slip onto the fader can't make it jump.
+  let unity = 0, from = null;
+  const stopUnity = () => { clearTimeout(unity); unity = 0; s.db.classList.remove('holding'); };
+  const startUnity = (e) => {
+    if (!ready() || s.value == null || s.drag || unity || e.button > 0) return;
+    from = e;
+    s.db.classList.add('holding');
+    unity = setTimeout(() => {
+      stopUnity();
+      if (!ready() || s.value == null || s.drag || eq) return;
+      move(UNITY);
+      setTimeout(render, SETTLE_MS + 20);
+    }, HOLD_MS);
+  };
+  s.db.addEventListener('pointerdown', startUnity);
+  s.db.addEventListener('pointermove', (e) => { if (unity && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) > 15) stopUnity(); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur', 'keyup']) s.db.addEventListener(t, stopUnity);
+  s.db.addEventListener('keydown', (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) startUnity(e); });
+  s.end = () => { stopUnity(); end(); if (timer) flush(); };
   s.cancel = () => { clearTimeout(timer); timer = 0; end(); };
   s.track.addEventListener('keydown', (e) => {
     const step = { ArrowUp: .0125, ArrowRight: .0125, ArrowDown: -.0125, ArrowLeft: -.0125 }[e.key];
@@ -798,6 +823,7 @@ function render() {
     s.mute.setAttribute('aria-pressed', !!d.muted);
     s.mute.setAttribute('aria-label', `Mute ${d.label}`);
     s.track.setAttribute('aria-label', d.label);
+    s.db.setAttribute('aria-label', `Hold to set ${d.label} to 0 dB`);
     if (!s.drag && Date.now() > s.holdUntil) s.show(d.fader);
   }
 
