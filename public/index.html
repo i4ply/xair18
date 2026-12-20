@@ -44,8 +44,13 @@
   #status.ok { background: none; color: var(--level); padding-left: 2px; }
   #mixes { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 5px; }
   #mixes button { height: 46px; padding: 0 2px; font-size: clamp(12px, 1.25vw, 19px); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #mixes button[aria-pressed=true] { background: #fff; color: #000; }
-  body.monitor #mixes button[aria-pressed=true] { background: var(--notice); }
+  /* Same colors as the screens they open. The one you are on is solid white (MAIN) or yellow. */
+  #mixes button { border: 3px solid #e9edf0; color: #fff; }
+  #mixes [data-kind=mon] { background: #5a35ad; border-color: #a583f0; }
+  #mixes [data-kind=sub] { background: #8a2c5c; border-color: #ff7ab8; }
+  #mixes [data-kind=fx] { background: #00777d; border-color: #3fd0d6; }
+  #mixes button[aria-pressed=true] { background: #fff; border-color: #fff; color: #000; }
+  body.monitor #mixes button[aria-pressed=true] { background: var(--notice); border-color: #fff; }
   #notice {
     position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 2;
     padding: 10px 18px; border-radius: 9px; background: #000; border: 3px solid;
@@ -83,7 +88,9 @@
     display: flex; flex-direction: column; gap: 5px; min-width: 0; min-height: 0;
     padding: 6px 3px 3px; border-radius: 9px; background: var(--panel); text-align: center;
   }
-  button.name:disabled { background: none; cursor: default; }
+  /* Group color, always visible. Outlined where the name does not open an EQ. */
+  button.name { background: var(--color, #e9edf0); color: #000; border: 3px solid var(--color, #e9edf0); }
+  button.name:disabled { background: none; color: var(--color, #e9edf0); cursor: default; opacity: 1; }
   .num { align-self: center; min-width: 28px; padding: 3px 5px; border-radius: 6px; font-size: 13px; line-height: 1; color: var(--dim); }
   .num.signal { background: #14532f; color: #fff; }
   .num.clip { background: var(--mute); color: #fff; }
@@ -853,6 +860,7 @@ function renderMixes() {
   for (const b of nav.children) {
     const bus = Number(b.dataset.bus);
     b.textContent = bus ? state.mixes[bus].label.replace(/ mon(itor)?$/i, '') : 'MAIN';
+    b.dataset.kind = !bus ? 'main' : state.mixes[bus].fx ? 'fx' : state.strips.sub.eq === `bus${bus}` ? 'sub' : 'mon';
     b.setAttribute('aria-pressed', bus === mix);
   }
   if (mix) $('mixTitle').firstChild.textContent = state.mixes[mix].label + (state.mixes[mix].fx ? ' send' : '');

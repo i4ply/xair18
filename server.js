@@ -72,6 +72,7 @@ CHANNELS.forEach(([label, color], i) => {
 });
 STRIPS.sub = {
   label: 'Sub',
+  color: '#ff7ab8',
   eq: `bus${SUB_BUSES[0]}`,
   fader: SUB_BUSES.map((b) => `/bus/${b}/mix/fader`),
   on: SUB_BUSES.map((b) => `/bus/${b}/mix/on`),
