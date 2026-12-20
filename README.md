@@ -1,0 +1,48 @@
+# XR18 Stage Deck
+
+A big-button touch screen for running front of house from the stage with a Behringer XR18. It runs on an Android tablet next to Mixing Station and needs no internet at the gig.
+
+- 16 channel faders, Sub and Main LR, with mutes
+- Monitor, sub and effects mixes, returning to the main mix after 30 seconds untouched
+- MUTE ALL, MUTE DRUMS, MUTE INSTRUMENTS, ALL FX MUTE and BASS MUTE, flashing while on
+- Analyser across the top with the loudest frequency labelled, plus clip lights
+- EQ with HP and LP filters: tap a channel's name
+- Tap tempo (shows the BPM)
+
+## Install on an Android tablet
+
+Install [Termux](https://f-droid.org/packages/com.termux/) and run:
+
+```
+curl -fsSL https://raw.githubusercontent.com/i4ply/xair18/main/setup.sh | bash
+```
+
+Then start it with your mixer's address, which it remembers:
+
+```
+deck 192.168.1.50
+```
+
+| Command | What it does |
+|---|---|
+| `deck` | Start the deck and open it in the browser |
+| `deck update` | Get the newest version (needs internet) |
+| `deck back` | Return to the version before the last update |
+
+## Run on a computer
+
+Needs Node.js 18 or newer. In PowerShell:
+
+```
+$env:XR18_IP='192.168.1.50'; npm start
+```
+
+Open http://localhost:3000. To try it without a mixer, run `npm run mock` in a second terminal and use `127.0.0.1` as the address.
+
+Channel layout, mute groups and mixes are at the top of `server.js`. Channel and mix names come from the mixer when it has them.
+
+## Good to know
+
+- Anyone on the same network can open the deck and move the mixer, so keep the stage network private.
+- Not affiliated with Behringer or Mixing Station. Try it at a rehearsal before a show.
+- `node_modules` is included on purpose, so the tablet installs with a single download.

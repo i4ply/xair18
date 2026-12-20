@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>XR18 Stage Deck</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #000;
+    --panel: #15181b;
+    --groove: #2a2f34;
+    --line: #59626b;
+    --text: #fff;
+    --dim: #b9c2ca;
+    --level: #35d07f;
+    --main: #f4f6f8;
+    --mute: #f0202d;
+    --notice: #ffc400;
+    --cap: 58px;
+    --gap: clamp(5px, .8vw, 12px);
+  }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body {
+    display: flex; flex-direction: column; gap: var(--gap);
+    padding: max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right))
+             max(var(--gap), env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
+    background: var(--bg); color: var(--text);
+    font-family: Roboto, system-ui, sans-serif; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  button {
+    font: inherit; color: inherit; border: 0; border-radius: 10px;
+    background: var(--groove); touch-action: none; cursor: pointer; min-width: 0;
+  }
+  button:focus-visible, .track:focus-visible { outline: 4px solid #6db8ff; outline-offset: 2px; }
+  button:active { filter: brightness(1.25); }
+
+  header { display: flex; align-items: center; gap: 14px; flex: none; font-size: 17px; }
+  #status { padding: 6px 12px; border-radius: 8px; white-space: nowrap; background: var(--mute); }
+  #status.ok { background: none; color: var(--level); padding-left: 2px; }
+  #mixes { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 5px; }
+  #mixes button { height: 46px; padding: 0 2px; font-size: clamp(12px, 1.25vw, 19px); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #mixes button[aria-pressed=true] { background: #fff; color: #000; }
+  body.monitor #mixes button[aria-pressed=true] { background: var(--notice); }
+  #notice {
+    position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 2;
+    padding: 10px 18px; border-radius: 9px; background: #000; border: 3px solid;
+  }
+  #notice:empty { display: none; }
+  #notice { max-width: 90vw; color: var(--notice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #full { height: 46px; padding: 0 14px; font-size: 15px; }
+
+  #scope { flex: none; display: flex; gap: var(--gap); height: clamp(60px, 13vh, 120px); }
+  #mixTitle {
+    display: none; flex: none; min-width: 26%; padding: 0 18px; border-radius: 9px;
+    background: var(--notice); color: #000; flex-direction: column; align-items: center; justify-content: center;
+    font-size: clamp(22px, 3.2vw, 46px); font-weight: 900; line-height: 1.1; white-space: nowrap; text-transform: uppercase;
+  }
+  #mixTitle small { font-size: clamp(12px, 1.2vw, 17px); font-weight: 700; text-transform: none; }
+  /* A monitor mix must never be mistaken for the house mix. */
+  body.monitor { background: #3b1f78; }
+  body.monitor.fx { background: #005a5f; }
+  body.monitor #mixTitle { display: flex; }
+  body.monitor .strip { background: #1c1038; }
+  body.monitor.fx .strip { background: #04282b; }
+  body.monitor .strip[data-id=sub] { visibility: hidden; }
+  body.monitor .strip[data-id=lr] .fill { background: var(--notice); }
+  body.monitor .mute, body.monitor .strip[data-id=lr] .mute { background: none; visibility: hidden; cursor: default; }
+  body.monitor .strip.muted .mute { visibility: visible; color: #ff8088; }
+  #rta {
+    display: block; flex: 1; width: 0; min-width: 0; height: 100%; padding: 0;
+    background: var(--panel); border-radius: 9px;
+  }
+  main { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) clamp(110px, 21vh, 190px); gap: var(--gap); }
+  body.offline main { opacity: .35; }
+
+  #strips { display: grid; grid-template-columns: repeat(18, minmax(0, 1fr)); gap: 5px; min-height: 0; }
+  .strip {
+    display: flex; flex-direction: column; gap: 5px; min-width: 0; min-height: 0;
+    padding: 6px 3px 3px; border-radius: 9px; background: var(--panel); text-align: center;
+  }
+  button.name:disabled { background: none; cursor: default; }
+  .num { align-self: center; min-width: 28px; padding: 3px 5px; border-radius: 6px; font-size: 13px; line-height: 1; color: var(--dim); }
+  .num.signal { background: #14532f; color: #fff; }
+  .num.clip { background: var(--mute); color: #fff; }
+  .name {
+    font-size: clamp(11px, 1.15vw, 19px); letter-spacing: -.03em; line-height: 1.1; min-height: 44px; padding: 0 2px; flex: none; width: 100%;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .db { font-size: clamp(14px, 1.45vw, 24px); line-height: 1; }
+  .track { position: relative; flex: 1; min-height: 0; touch-action: none; cursor: ns-resize; border-radius: 10px; }
+  /* Travel is inset by half the cap, so the cap never leaves the track. */
+  .travel { position: absolute; inset: calc(var(--cap) / 2) 0; }
+  .groove { position: absolute; inset: 0 30%; background: var(--groove); border-radius: 6px; overflow: hidden; }
+  .fill { position: absolute; inset: auto 0 0; height: calc(var(--v, 0) * 100%); background: var(--color, var(--level)); }
+  .zero { position: absolute; inset: auto 8% 75%; height: 3px; margin-bottom: -1.5px; background: var(--line); }
+  .cap {
+    position: absolute; left: 4%; right: 4%; height: var(--cap); bottom: calc(var(--v, 0) * 100% - var(--cap) / 2);
+    background: #e9edf0; border-radius: 9px; border: 3px solid #000;
+  }
+  .cap::after { content: ""; position: absolute; inset: calc(50% - 3px) 8%; background: #000; border-radius: 3px; }
+  .track.drag .cap { background: #fff; outline: 4px solid #6db8ff; }
+  .strip.unknown .cap { visibility: hidden; }
+  .strip[data-id=lr] { background: #2b3138; }
+  .strip[data-id=lr] .groove, .strip[data-id=lr] .mute { background: #4a535c; }
+  .strip[data-id=lr] .fill { background: var(--main); }
+  .strip.muted .fill { background: #7d1a20; }
+  .mute { height: clamp(48px, 9vh, 76px); flex: none; padding: 0; font-size: clamp(11px, 1.1vw, 18px); position: relative; overflow: hidden; }
+  .strip.muted .mute, .strip[data-id=lr].muted .mute { background: var(--mute); }
+  .mute span { position: relative; }
+  .mute::before { content: ""; position: absolute; inset: 0; background: var(--mute); transform: scaleX(0); transform-origin: left; }
+  .mute.holding::before { transform: scaleX(1); transition: transform .6s linear; }
+
+  /* EQ screen: takes the place of the analyser strip and the faders, big buttons stay below. */
+  #eq { display: none; min-height: 0; min-width: 0; flex-direction: column; gap: var(--gap); }
+  body.eq #eq { display: flex; }
+  body.eq #strips, body.eq #scope { display: none; }
+  #eqTop, #eqTools { display: flex; gap: var(--gap); flex: none; align-items: stretch; }
+  #eqTitle { flex: 1; min-width: 0; font-size: clamp(22px, 3vw, 44px); font-weight: 900; line-height: 1.05; }
+  #eqTitle span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #eqTitle small { display: block; font-size: clamp(13px, 1.4vw, 20px); font-weight: 700; color: var(--notice); }
+  #eq button { min-height: 60px; padding: 4px 16px; font-size: clamp(15px, 1.7vw, 25px); }
+  #eq button:disabled { opacity: .35; }
+  #eqTools button { flex: 1; }
+  #eqDone { background: #fff; color: #000; min-width: 16%; }
+  #eqHp[aria-pressed=true], #eqLp[aria-pressed=true], #eqOn[aria-pressed=true] { background: #14803f; }
+  #eqOn[aria-pressed=false] { background: var(--mute); }
+  #eqPeak { background: var(--notice); color: #000; }
+  #eqRead {
+    flex: 2.2; min-width: 0; display: flex; align-items: center; justify-content: center; gap: .7em; white-space: nowrap;
+    background: var(--panel); border-radius: 10px; font-size: clamp(17px, 2.3vw, 34px); font-weight: 900;
+  }
+  #eqCanvas { flex: 1; min-height: 0; width: 100%; background: var(--panel); border-radius: 10px; touch-action: none; cursor: grab; }
+  #actions { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); min-height: 0; min-width: 0; }
+  .big {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    width: 100%; height: 100%; min-height: 0; padding: 4px 8px; border: 4px solid; line-height: 1.1;
+    font-size: clamp(15px, 2vw, 34px); font-weight: 900; background: var(--panel); text-align: center;
+  }
+  .big span { display: block; }
+  .big small { font-size: clamp(12px, 1.2vw, 18px); font-weight: 700; color: var(--dim); }
+  .red { border-color: var(--mute); }
+  #fx { background: #5c0a10; }
+  #fx small { color: #fff; }
+  .red.on, #fx.on { background: var(--mute); border-color: #fff; }
+  .red.on small { color: #fff; }
+  /* An active mute flashes once a second so it cannot be forgotten. The white border stays solid. */
+  .red.on, #fx.on { animation: flash 1s steps(1) infinite; }
+  @keyframes flash { 50% { background: #5c0a10; } }
+  #tap { border-color: var(--line); }
+  #tap.beat { background: #fff; color: #000; }
+  #tap.beat small { color: #000; }
+
+  /* Split screen next to Mixing Station: two rows of nine faders, buttons 3 x 2. */
+  @media (max-aspect-ratio: 1/1) {
+    main { grid-template-rows: minmax(0, 1fr) 26%; }
+    header { flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+    #mixes { order: 1; flex: 1 0 100%; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    #scope { height: 72px; }
+    #eqTop, #eqTools { flex-wrap: wrap; }
+    #eqTitle, #eqRead { flex: 1 0 100%; }
+    #eqRead { min-height: 54px; }
+    #eqTop button { flex: 1; }
+    #strips { grid-template: 1fr 1fr / repeat(9, minmax(0, 1fr)); }
+    :root { --cap: 36px; }
+    #strips .strip { gap: 3px; }
+    #actions { grid-template: 1fr 1fr / repeat(3, minmax(0, 1fr)); }
+    .name { font-size: clamp(11px, 2.1vw, 18px); }
+    .db { font-size: clamp(13px, 2.6vw, 22px); }
+    .mute { font-size: clamp(11px, 2vw, 17px); height: 48px; }
+    .big { font-size: clamp(15px, 3.2vw, 34px); border-width: 3px; }
+    .big small { font-size: clamp(12px, 2.1vw, 17px); }
+  }
+</style>
+</head>
+<body class="offline">
+<header>
+  <div id="status" role="status">CONNECTING</div>
+  <nav id="mixes" aria-label="Mix"></nav>
+  <div id="notice" role="alert"></div>
+  <button id="full">Full screen</button>
+</header>
+<div id="scope">
+  <div id="mixTitle"><span></span><small></small></div>
+  <canvas id="rta" role="img" aria-label="Spectrum of the main mix"></canvas>
+</div>
+<main>
+  <section id="strips" aria-label="Faders"></section>
+  <section id="eq" aria-label="Equaliser">
+    <div id="eqTop">
+      <div id="eqTitle"><span></span><small></small></div>
+      <button id="eqHp">HP OFF</button>
+      <button id="eqLp">LP OFF</button>
+      <button id="eqOn">EQ ON</button>
+      <button id="eqUndo">UNDO ALL</button>
+      <button id="eqDone">DONE</button>
+    </div>
+    <canvas id="eqCanvas" aria-label="EQ curve, drag a numbered band"></canvas>
+    <div id="eqTools">
+      <div id="eqRead" role="status"></div>
+      <button id="eqPeak">GO TO PEAK</button>
+      <button id="eqNarrow">NARROWER</button>
+      <button id="eqWide">WIDER</button>
+      <button id="eqFlat">FLAT BAND</button>
+    </div>
+  </section>
+  <section id="actions" aria-label="Performance buttons">
+    <button class="big red" data-group="all">MUTE ALL<small></small></button>
+    <button class="big red" data-group="drums">MUTE DRUMS<small></small></button>
+    <button class="big red" data-group="instruments">MUTE INSTRUMENTS<small></small></button>
+    <button class="big red" id="fx">ALL FX MUTE<small></small></button>
+    <button class="big red" id="bass">BASS MUTE<small></small></button>
+    <button class="big" id="tap">TAP TEMPO<small>Tap along with the song</small></button>
+  </section>
+</main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const STRIP_IDS = [...Array.from({ length: 16 }, (_, i) => `ch${i + 1}`), 'sub', 'lr'];
+const HOLD_MS = 600;       // Main LR needs a hold to mute, so a stray tap can't kill the show
+const MIN_TRAVEL = 300;    // px of finger movement for full range, so short faders stay precise
+const SEND_MS = 30;        // fader message rate while dragging
+const MIX_TIMEOUT_MS = 30000; // back to MAIN after this long without a touch
+const SETTLE_MS = 400;     // keep our own fader position this long after letting go
+
+let ws = null, state = null, lastMessage = 0, noticeTimer = 0;
+const ready = () => ws?.readyState === WebSocket.OPEN && state?.online;
+
+// ---------- Link to server ----------
+function connect() {
+  if (ws) { ws.onopen = ws.onclose = ws.onmessage = null; ws.close(); }
+  lastMessage = Date.now();
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+  ws.onmessage = (e) => {
+    lastMessage = Date.now();
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'meters') return showMeters(msg);
+    if (msg.type === 'eq') return onEq(msg);
+    if (msg.type === 'error') return notice(msg.message);
+    state = msg;
+    render();
+  };
+  ws.onopen = () => { if (eq) send({ type: 'eqOpen', target: eq.target }); };
+  ws.onclose = () => { state = null; render(); };
+}
+setInterval(() => {
+  // The server speaks every 2 s; silence means the Wi-Fi died without telling us.
+  const silent = Date.now() - lastMessage;
+  if (silent > 6000 || (ws.readyState === WebSocket.CLOSED && silent > 1000)) {
+    state = null; render(); connect();
+  }
+}, 1000);
+
+function send(msg) {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+}
+function notice(text) {
+  $('notice').textContent = text;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { $('notice').textContent = ''; }, 4000);
+}
+
+// ---------- Fader law ----------
+function dbText(f) {
+  if (f == null) return '--';
+  if (f <= 0) return '-\u221e';
+  const db = f >= .5 ? f * 40 - 30 : f >= .25 ? f * 80 - 50 : f >= .0625 ? f * 160 - 70 : f * 480 - 90;
+  const r = db.toFixed(1);
+  return r === '-0.0' ? '0.0' : db > 0 && r !== '0.0' ? `+${r}` : r;
+}
+
+// Act on touch-down, not release. Keyboard "clicks" (detail 0) still work.
+function onPress(el, fn) {
+  el.addEventListener('pointerdown', (e) => { if (e.button === 0) fn(e); });
+  el.addEventListener('click', (e) => { if (e.detail === 0) fn(e); });
+}
+
+// ---------- Which mix the faders control ----------
+let mix = 0;            // 0 = main house mix, 1-6 = monitor or sub bus, 7-10 = effect 1-4
+let lastTouch = 0;
+/** What a strip shows in the current mix, or null if it has no job there. */
+function stripView(id) {
+  if (!mix) return state.strips[id];
+  const m = state.mixes[mix];
+  if (id === 'lr') return { ...m, label: m.fx ? 'Effect level' : 'Master' };
+  if (id === 'sub') return null;
+  return { ...state.strips[id], fader: m.sends[id.slice(2) - 1] };
+}
+function faderMessage(id, value) {
+  if (!mix) return { type: 'fader', id, value };
+  if (id === 'lr') return { type: 'mixMaster', bus: mix, value };
+  return { type: 'mixSend', bus: mix, ch: Number(id.slice(2)), value };
+}
+function selectMix(next) {
+  closeEq();
+  if (next === mix) return;
+  // Finish any move while it still belongs to the old mix.
+  for (const id of STRIP_IDS) { strips[id].end(); strips[id].holdUntil = 0; }
+  mix = next;
+  lastTouch = Date.now();
+  render();
+}
+document.addEventListener('pointerdown', () => { lastTouch = Date.now(); }, true);
+document.addEventListener('keydown', () => { lastTouch = Date.now(); }, true);
+setInterval(() => {
+  if (!mix) return;
+  if (eq) lastTouch = Date.now();
+  if (STRIP_IDS.some((id) => strips[id].drag)) lastTouch = Date.now();
+  const left = Math.ceil((lastTouch + MIX_TIMEOUT_MS - Date.now()) / 1000);
+  if (left <= 0) selectMix(0);
+  else $('mixTitle').lastChild.textContent = `Back to MAIN in ${left}`;
+}, 250);
+
+// ---------- Faders ----------
+const strips = {};
+for (const id of STRIP_IDS) {
+  const el = document.createElement('div');
+  el.className = 'strip unknown';
+  el.dataset.id = id;
+  el.innerHTML = `<div class="num">${id.startsWith('ch') ? id.slice(2) : '\u00a0'}</div><button class="name"></button><div class="db">--</div>
+    <div class="track" role="slider" tabindex="0" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100">
+      <div class="travel"><div class="groove"><div class="fill"></div></div><div class="zero"></div><div class="cap"></div></div>
+    </div>
+    <button class="mute"><span>MUTE</span></button>`;
+  $('strips').append(el);
+  const q = (s) => el.querySelector(s);
+  const s = strips[id] = { el, num: q('.num'), clipUntil: 0, name: q('.name'), db: q('.db'), track: q('.track'), mute: q('.mute'),
+    value: null, muted: null, drag: null, holdUntil: 0 };
+
+  const show = (v) => {
+    s.value = v;
+    el.classList.toggle('unknown', v == null);
+    el.style.setProperty('--v', v ?? 0);
+    s.db.textContent = dbText(v);
+    s.track.setAttribute('aria-valuenow', Math.round((v ?? 0) * 100));
+    s.track.setAttribute('aria-valuetext', `${dbText(v)} dB`);
+  };
+  s.show = show;
+  s.name.addEventListener('click', () => openEq(id));
+
+  // Trailing-edge throttle: the last position always goes out.
+  let timer = 0, lastSent = 0;
+  const flush = () => { clearTimeout(timer); timer = 0; lastSent = Date.now(); send(faderMessage(id, s.value)); };
+  const move = (v) => {
+    show(Math.min(1, Math.max(0, v)));
+    s.holdUntil = Date.now() + SETTLE_MS;
+    if (!timer) timer = setTimeout(flush, Math.max(0, SEND_MS - (Date.now() - lastSent)));
+  };
+
+  // Relative drag: touching a fader never makes it jump, only movement does.
+  s.track.addEventListener('pointerdown', (e) => {
+    if (!ready() || s.value == null || s.drag || e.button !== 0) return;
+    s.track.setPointerCapture(e.pointerId);
+    s.drag = { pointer: e.pointerId, y: e.clientY, from: s.value, height: Math.max(MIN_TRAVEL, q('.travel').clientHeight) };
+    s.track.classList.add('drag');
+  });
+  s.track.addEventListener('pointermove', (e) => {
+    if (s.drag?.pointer !== e.pointerId) return;
+    if (!ready()) return end();
+    const v = s.drag.from + (s.drag.y - e.clientY) / s.drag.height;
+    if (v < 0 || v > 1) { // re-anchor at the ends so reversing responds at once
+      s.drag.from = v < 0 ? 0 : 1;
+      s.drag.y = e.clientY;
+    }
+    if (Math.min(1, Math.max(0, v)) !== s.value) move(v);
+  });
+  const end = () => {
+    if (!s.drag) return;
+    s.drag = null;
+    s.track.classList.remove('drag');
+    if (timer) flush();
+    setTimeout(render, SETTLE_MS + 20);
+  };
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    s.track.addEventListener(t, (e) => { if (s.drag?.pointer === e.pointerId) end(); });
+  }
+  s.end = () => { end(); if (timer) flush(); };
+  s.cancel = () => { clearTimeout(timer); timer = 0; end(); };
+  s.track.addEventListener('keydown', (e) => {
+    const step = { ArrowUp: .0125, ArrowRight: .0125, ArrowDown: -.0125, ArrowLeft: -.0125 }[e.key];
+    if (!step || !ready() || s.value == null) return;
+    e.preventDefault();
+    move(s.value + step);
+    setTimeout(render, SETTLE_MS + 20);
+  });
+
+  const toggle = () => { if (!mix && ready() && s.muted != null) send({ type: 'mute', id, muted: !s.muted }); };
+  if (id !== 'lr') onPress(s.mute, toggle);
+  else {
+    let hold = 0;
+    const stop = () => { clearTimeout(hold); hold = 0; s.mute.classList.remove('holding'); };
+    const start = () => {
+      if (mix || !ready() || hold) return;
+      if (s.muted) return toggle();
+      s.mute.classList.add('holding');
+      hold = setTimeout(() => { stop(); toggle(); }, HOLD_MS);
+    };
+    s.mute.addEventListener('pointerdown', start);
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur', 'keyup']) s.mute.addEventListener(t, stop);
+    s.mute.addEventListener('keydown', (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) start(); });
+  }
+}
+
+// ---------- Performance buttons ----------
+const groupButtons = [...document.querySelectorAll('[data-group]')];
+for (const b of groupButtons) onPress(b, () => {
+  const g = state?.groups[b.dataset.group];
+  if (ready() && g.live != null) send({ type: 'groupMute', group: b.dataset.group, muted: !g.on });
+});
+onPress($('fx'), () => {
+  if (ready() && state.fxMuted != null) send({ type: 'fxMute', muted: state.fxMuted < 4 });
+});
+onPress($('bass'), () => {
+  const { muted } = state?.strips[state.bassId] ?? {};
+  if (ready() && muted != null) send({ type: 'bassMute', muted: !muted });
+});
+
+let taps = [], beat = null;
+onPress($('tap'), (e) => {
+  const now = e.timeStamp;
+  if (taps.length && now - taps.at(-1) > 2000) taps = [];
+  taps.push(now);
+  taps = taps.slice(-8);
+  beat = { start: performance.now(), ms: beat?.ms ?? 0 };
+  if (taps.length < 2) return;
+  const ms = (taps.at(-1) - taps[0]) / (taps.length - 1);
+  if (ms < 200 || ms > 2000) return;
+  beat.ms = ms;
+  showTempo(60000 / ms);
+  send({ type: 'tempo', bpm: 60000 / ms });
+});
+function showTempo(bpm) {
+  $('tap').firstChild.data = `${bpm.toFixed(0)} BPM`;
+  $('tap').lastChild.textContent = `Tap tempo, ${Math.round(60000 / bpm)} ms`;
+}
+(function flash() {
+  const t = beat ? performance.now() - beat.start : Infinity;
+  $('tap').classList.toggle('beat', beat != null && (beat.ms ? t % beat.ms : t) < 90);
+  requestAnimationFrame(flash);
+})();
+
+// ---------- Analyser and clip lights ----------
+const RTA_TOP = 0, RTA_FLOOR = -80;   // dB range drawn
+const RTA_QUIET = -65;                // no peak label below this
+const CLIP_DB = -3, SIGNAL_DB = -50;  // channel number turns red / green
+const bandHz = (i) => 10000 * 2 ** ((i - 90) / 10);  // the XR18's 100 bands, 10 per octave
+const hzBand = (hz) => 90 + 10 * Math.log2(hz / 10000);
+const hzText = (hz) => hz >= 1000 ? `${(hz / 1000).toFixed(hz < 9950 ? 1 : 0)}k` : hz.toFixed(0);
+let bands = [], holds = [], drawQueued = false;
+
+function showMeters({ rta, ch }) {
+  bands = rta;
+  holds = rta.map((db, i) => Math.max(db, (holds[i] ?? -128) - 0.5)); // peaks fall 10 dB a second
+  const now = Date.now();
+  ch.forEach((db, i) => {
+    const s = strips[`ch${i + 1}`];
+    if (!s) return;
+    if (db >= CLIP_DB) s.clipUntil = now + 1500; // hold long enough to notice
+    s.num.classList.toggle('clip', now < s.clipUntil);
+    s.num.classList.toggle('signal', db > SIGNAL_DB);
+  });
+  if (!drawQueued) { drawQueued = true; requestAnimationFrame(() => (eq ? drawEq() : drawRta())); }
+}
+/** Size a canvas to the screen's real pixels and clear it. */
+function canvas(c) {
+  const g = c.getContext('2d'), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return { g, w, h };
+}
+function loudest() {
+  const peak = holds.reduce((best, db, i) => db > holds[best] ? i : best, 0);
+  return { peak, loud: bands.length > 0 && holds[peak] > RTA_QUIET };
+}
+function drawRta() {
+  drawQueued = false;
+  if (eq) return;
+  const { g, w, h } = canvas($('rta'));
+  const base = h - 15, top = 4, bw = w / 100;
+  const y = (db) => base - (base - top) * Math.min(1, Math.max(0, (db - RTA_FLOOR) / (RTA_TOP - RTA_FLOOR)));
+
+  g.font = '700 11px Roboto, system-ui, sans-serif';
+  g.textAlign = 'center';
+  for (const hz of [63, 125, 250, 500, 1000, 2000, 4000, 8000]) {
+    const x = (hzBand(hz) + .5) * bw;
+    g.fillStyle = '#2a2f34'; g.fillRect(x, top, 1, base - top);
+    g.fillStyle = '#b9c2ca'; g.fillText(hz >= 1000 ? `${hz / 1000}k` : hz, x, h - 3);
+  }
+  const { peak, loud } = loudest();
+  bands.forEach((db, i) => {
+    g.fillStyle = loud && i === peak ? '#ffc400' : '#4da3ff';
+    g.fillRect(i * bw + .5, y(db), bw - 1, base - y(db));
+    if (holds[i] > RTA_FLOOR) { g.fillStyle = '#fff'; g.fillRect(i * bw + .5, y(holds[i]), bw - 1, 2); }
+  });
+
+  g.font = '900 18px Roboto, system-ui, sans-serif';
+  g.textAlign = 'left';
+  const src = state?.rtaSource, onMain = src === state?.rtaMain;
+  g.fillStyle = onMain ? '#b9c2ca' : '#ffc400';
+  g.fillText(!state?.online ? '' : onMain ? 'MAIN' : `NOT MAIN${src != null && src < 16 ? ` (CH ${src + 1})` : ''}, TAP TO FIX`, 8, 20);
+  if (loud) {
+    const text = `${hzText(bandHz(peak))}Hz`, x = (peak + .5) * bw, tw = g.measureText(text).width;
+    const left = x + 10 + tw > w ? x - 10 - tw : x + 10; // beside its bar, kept on screen
+    g.fillStyle = '#000'; g.fillRect(left - 4, 3, tw + 8, 22);
+    g.fillStyle = '#ffc400'; g.fillText(text, left, 20);
+  }
+}
+$('rta').addEventListener('pointerdown', () => {
+  if (ready() && state.rtaSource !== state.rtaMain) send({ type: 'rtaMain' });
+});
+
+// ---------- EQ screen ----------
+const RATE = 48000;
+const fToHz = (v) => 20 * 1000 ** v, hzToF = (hz) => Math.log(hz / 20) / Math.log(1000);
+const gToDb = (v) => v * 30 - 15;
+const qValue = (v) => 10 * 0.03 ** v;            // 10 (narrow) down to 0.3 (wide)
+const [LOW_CUT, LOW_SHELF, , , HIGH_SHELF, HIGH_CUT] = [0, 1, 2, 3, 4, 5]; // 2 and 3 are bells
+const isCut = (b) => b.type === LOW_CUT || b.type === HIGH_CUT;
+const isBell = (b) => b.type === 2 || b.type === 3;
+const HP_SPAN = Math.log(20) / Math.log(1000);   // a channel's HP covers 20-400 Hz of the 20-20k scale
+const EQ_PAD = 30;                                // keeps handles off the canvas edges
+let eq = null;  // { target, title, scope, band, msg, undo, drag, holdUntil }
+
+function canEq(id) {
+  // In a monitor mix only its Master opens an EQ: a channel's EQ would change it for everyone.
+  return !!stripView(id)?.eq && (!mix || id === 'lr');
+}
+function openEq(id) {
+  if (!ready() || !canEq(id)) return;
+  const d = stripView(id);
+  const title = mix ? state.mixes[mix].label : d.label;
+  const scope = d.eq.startsWith('ch') ? 'Changes the house AND every monitor'
+    : d.eq === 'lr' ? 'Changes the whole house mix' : `Changes only ${title}`;
+  eq = { target: d.eq, title, scope, band: 1, msg: null, undo: null, drag: null, holdUntil: 0 };
+  holds = []; bands = [];
+  send({ type: 'eqOpen', target: d.eq });
+  document.body.classList.add('eq');
+  renderEq();
+}
+function closeEq() {
+  if (!eq) return;
+  sendEq();
+  eq = null;
+  holds = []; bands = [];
+  send({ type: 'eqClose' });
+  document.body.classList.remove('eq');
+  render();
+}
+function onEq(msg) {
+  if (!eq || msg.target !== eq.target) return;
+  // A channel's own HP filter is shown as one more band after the mixer's four.
+  if (msg.hp) msg.bands.push({ type: LOW_CUT, f: (msg.hp.f ?? 0) * HP_SPAN, g: .5, q: .5, hp: true, off: !msg.hp.on });
+  if (eq.msg?.ready && (eq.drag || Date.now() < eq.holdUntil)) msg.bands[eq.band] = eq.msg.bands[eq.band];
+  eq.msg = msg;
+  if (msg.ready && !eq.undo) eq.undo = structuredClone({ on: msg.on, bands: msg.bands });
+  renderEq();
+}
+const eqUsable = () => ready() && eq?.msg?.ready && !eq.msg.graphic;
+
+let eqTimer = 0, eqSent = 0, eqPending = {};
+function sendEq() {
+  clearTimeout(eqTimer); eqTimer = 0;
+  if (!eq || !Object.keys(eqPending).length) return;
+  eqSent = Date.now();
+  if (eq.msg.bands[eq.band].hp) send({ type: 'eqFilter', target: eq.target, kind: 'hp', f: eqPending.f / HP_SPAN });
+  else send({ type: 'eqBand', target: eq.target, band: eq.band + 1, ...eqPending });
+  eqPending = {};
+}
+function setBand(change) {
+  const b = eq.msg.bands[eq.band];
+  for (const [k, v] of Object.entries(change)) b[k] = eqPending[k] = Math.min(b.hp ? HP_SPAN : 1, Math.max(0, v));
+  eq.holdUntil = Date.now() + SETTLE_MS;
+  if (!eqTimer) eqTimer = setTimeout(sendEq, Math.max(0, SEND_MS - (Date.now() - eqSent)));
+  renderEq();
+}
+
+/** Combined EQ gain in dB at one frequency (standard biquad formulas). */
+function bandDb(b, hz) {
+  if (b.off) return 0;
+  if (b.hp) return -10 * Math.log10(1 + (fToHz(b.f) / hz) ** 6);
+  const A = 10 ** (gToDb(b.g) / 40), w0 = 2 * Math.PI * Math.min(fToHz(b.f), RATE * .49) / RATE;
+  const cos = Math.cos(w0), al = Math.sin(w0) / (2 * (isBell(b) ? qValue(b.q) : Math.SQRT1_2));
+  const r = 2 * Math.sqrt(A) * al;
+  let n, d;
+  if (b.type === LOW_CUT) [n, d] = [[(1 + cos) / 2, -1 - cos, (1 + cos) / 2], [1 + al, -2 * cos, 1 - al]];
+  else if (b.type === HIGH_CUT) [n, d] = [[(1 - cos) / 2, 1 - cos, (1 - cos) / 2], [1 + al, -2 * cos, 1 - al]];
+  else if (b.type === LOW_SHELF) {
+    n = [A * (A + 1 - (A - 1) * cos + r), 2 * A * (A - 1 - (A + 1) * cos), A * (A + 1 - (A - 1) * cos - r)];
+    d = [A + 1 + (A - 1) * cos + r, -2 * (A - 1 + (A + 1) * cos), A + 1 + (A - 1) * cos - r];
+  } else if (b.type === HIGH_SHELF) {
+    n = [A * (A + 1 + (A - 1) * cos + r), -2 * A * (A - 1 + (A + 1) * cos), A * (A + 1 + (A - 1) * cos - r)];
+    d = [A + 1 - (A - 1) * cos + r, 2 * (A - 1 - (A + 1) * cos), A + 1 - (A - 1) * cos - r];
+  } else [n, d] = [[1 + al * A, -2 * cos, 1 - al * A], [1 + al / A, -2 * cos, 1 - al / A]];
+  const w = 2 * Math.PI * hz / RATE;
+  const mag = ([x, y, z]) => (x + y * Math.cos(w) + z * Math.cos(2 * w)) ** 2 + (y * Math.sin(w) + z * Math.sin(2 * w)) ** 2;
+  return 10 * Math.log10(Math.max(1e-9, mag(n) / mag(d)));
+}
+
+const eqX = (f, w) => EQ_PAD + f * (w - 2 * EQ_PAD);
+const eqY = (db, h) => h / 2 - db / 15 * (h / 2 - EQ_PAD);
+const bandName = (i) => ({ [LOW_CUT]: 'HP', [HIGH_CUT]: 'LP' })[eq.msg.bands[i].type] ?? `${i + 1}`;
+const handleDb = (b) => (isCut(b) ? 0 : gToDb(b.g));
+
+function drawEq() {
+  drawQueued = false;
+  if (!eq) return;
+  const { g, w, h } = canvas($('eqCanvas'));
+  const { peak, loud } = loudest();
+  const onTarget = eq.msg && state?.rtaSource === eq.msg.source;
+  const bw = (w - 2 * EQ_PAD) / 99.7; // 100 analyser bands over the same 20 Hz - 20 kHz scale
+  if (onTarget) bands.forEach((db, i) => {
+    const tall = (v) => h * Math.min(1, Math.max(0, (v - RTA_FLOOR) / (RTA_TOP - RTA_FLOOR)));
+    const x = eqX(hzToF(bandHz(i)), w) - bw / 2;
+    g.fillStyle = loud && i === peak ? '#8a6a00' : '#1f3f63';
+    g.fillRect(x, h - tall(db), bw - 1, tall(db));
+    if (holds[i] > RTA_FLOOR) { g.fillStyle = '#6d87a3'; g.fillRect(x, h - tall(holds[i]), bw - 1, 2); }
+  });
+
+  g.font = '700 14px Roboto, system-ui, sans-serif';
+  g.textAlign = 'center';
+  for (const hz of [50, 100, 250, 500, 1000, 2500, 5000, 10000]) {
+    const x = eqX(hzToF(hz), w);
+    g.fillStyle = '#3a4148'; g.fillRect(x, 0, 1, h - 20);
+    g.fillStyle = '#b9c2ca'; g.fillText(hz >= 1000 ? `${hz / 1000}k` : hz, x, h - 5);
+  }
+  g.textAlign = 'left';
+  for (const db of [12, 6, 0, -6, -12]) {
+    g.fillStyle = db ? '#3a4148' : '#8a949d'; g.fillRect(0, eqY(db, h), w, db ? 1 : 2);
+    g.fillStyle = '#b9c2ca'; g.fillText(db > 0 ? `+${db}` : db, 4, eqY(db, h) - 4);
+  }
+  if (!eq.msg?.ready || eq.msg.graphic) return;
+
+  g.beginPath();
+  for (let x = 0; x <= w; x += 3) {
+    const hz = fToHz((x - EQ_PAD) / (w - 2 * EQ_PAD));
+    g.lineTo(x, eqY(eq.msg.bands.reduce((sum, b) => sum + bandDb(b, hz), 0), h));
+  }
+  g.strokeStyle = eq.msg.on ? '#35d07f' : '#6b747c'; g.lineWidth = 5; g.stroke();
+
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 24px Roboto, system-ui, sans-serif';
+  // Selected band last, so it sits on top.
+  eq.msg.bands.map((_, i) => i).filter((i) => !eq.msg.bands[i].off).sort((a, b) => (a === eq.band) - (b === eq.band)).forEach((i) => {
+    const b = eq.msg.bands[i], x = eqX(b.f, w), y = eqY(handleDb(b), h), sel = i === eq.band;
+    g.beginPath(); g.arc(x, y, sel ? 27 : 21, 0, 7);
+    g.fillStyle = sel ? '#ffc400' : '#e9edf0'; g.fill();
+    g.strokeStyle = '#000'; g.lineWidth = 3; g.stroke();
+    g.fillStyle = '#000'; g.fillText(bandName(i), x, y + 1);
+  });
+  g.textBaseline = 'alphabetic';
+  if (onTarget && loud) {
+    g.font = '900 22px Roboto, system-ui, sans-serif';
+    g.fillStyle = '#ffc400';
+    g.fillText(`${hzText(bandHz(peak))}Hz`, Math.min(w - 50, Math.max(50, eqX(hzToF(bandHz(peak)), w))), 24);
+  }
+  const b = eq.msg.bands[eq.band];
+  $('eqPeak').disabled = !eqUsable() || !onTarget || !loud || !isBell(b);
+  $('eqPeak').textContent = onTarget && loud ? `GO TO ${hzText(bandHz(peak))}` : 'GO TO PEAK';
+}
+
+function renderEq() {
+  if (!eq) return;
+  const m = eq.msg, ok = !!eqUsable(), b = m?.bands[eq.band];
+  $('eqTitle').firstChild.textContent = `${eq.title} EQ`;
+  $('eqTitle').lastChild.textContent = m?.graphic ? 'Set to graphic EQ: use Mixing Station for this one' : eq.scope;
+  $('eqOn').textContent = m?.ready && !m.on ? 'EQ OFF' : 'EQ ON';
+  $('eqOn').setAttribute('aria-pressed', !!(m?.ready && m.on));
+  for (const id of ['eqOn', 'eqUndo', 'eqFlat', 'eqNarrow', 'eqWide', 'eqPeak', 'eqHp', 'eqLp']) $(id).disabled = !ok;
+  for (const kind of ['hp', 'lp']) {
+    const el = $(kind === 'hp' ? 'eqHp' : 'eqLp'), f = m?.ready ? m.bands[filterBand(kind)] : null;
+    const on = !!f && filterOn(kind);
+    el.textContent = `${kind.toUpperCase()} ${on ? hzText(fToHz(f.f)) : 'OFF'}`;
+    el.setAttribute('aria-pressed', on);
+  }
+  if (ok) {
+    $('eqFlat').disabled = isCut(b);
+    $('eqNarrow').disabled = $('eqWide').disabled = !isBell(b);
+    const db = gToDb(b.g);
+    $('eqRead').replaceChildren(...[isCut(b) ? `${bandName(eq.band)} FILTER` : `BAND ${eq.band + 1}`, `${hzText(fToHz(b.f))}Hz`,
+      b.off ? 'OFF' : isCut(b) ? '' : `${db > .04 ? '+' : ''}${db.toFixed(1).replace('-0.0', '0.0')} dB`].map((t) => {
+      const span = document.createElement('span'); span.textContent = t; return span;
+    }));
+  } else $('eqRead').textContent = m?.graphic ? 'GRAPHIC EQ' : 'Reading mixer';
+  drawEq();
+}
+
+/** The band that does the HP or LP job for this EQ. */
+function filterBand(kind) {
+  const all = eq.msg.bands, own = all.findIndex((b) => b.hp);
+  if (kind === 'hp') return Math.max(0, own);
+  return own < 0 ? all.length - 1 : own - 1;
+}
+function filterOn(kind) {
+  const b = eq.msg.bands[filterBand(kind)];
+  return b.type === (kind === 'hp' ? LOW_CUT : HIGH_CUT) && !b.off;
+}
+const eqCanvas = $('eqCanvas');
+eqCanvas.addEventListener('pointerdown', (e) => {
+  if (!eqUsable() || eq.drag || e.button !== 0) return;
+  const box = eqCanvas.getBoundingClientRect(), w = box.width, h = box.height;
+  const x = e.clientX - box.left, y = e.clientY - box.top;
+  // Touching a band picks it. Touching empty space keeps the current one, so you can drag from anywhere.
+  const far = (i) => Math.hypot(eqX(eq.msg.bands[i].f, w) - x, eqY(handleDb(eq.msg.bands[i]), h) - y);
+  const near = eq.msg.bands.map((_, i) => i).filter((i) => !eq.msg.bands[i].off).sort((a, b) => far(a) - far(b))[0];
+  if (far(near) < 55 && near !== eq.band) { sendEq(); eq.band = near; eq.holdUntil = 0; }
+  const b = eq.msg.bands[eq.band];
+  if (b.off) return;
+  eqCanvas.setPointerCapture(e.pointerId);
+  eq.drag = { pointer: e.pointerId, x: e.clientX, y: e.clientY, f: b.f, g: b.g, w: w - 2 * EQ_PAD, h: h - 2 * EQ_PAD };
+  renderEq();
+});
+eqCanvas.addEventListener('pointermove', (e) => {
+  const d = eq?.drag;
+  if (d?.pointer !== e.pointerId || !eqUsable()) return;
+  const f = d.f + (e.clientX - d.x) / d.w, g = d.g - (e.clientY - d.y) / d.h;
+  setBand(isCut(eq.msg.bands[eq.band]) ? { f } : { f, g });
+});
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  eqCanvas.addEventListener(t, (e) => {
+    if (!eq || eq.drag?.pointer !== e.pointerId) return;
+    eq.drag = null;
+    sendEq();
+  });
+}
+const eqButton = (id, fn) => onPress($(id), () => { if (eqUsable() && !$(id).disabled) fn(eq.msg.bands[eq.band]); });
+eqButton('eqOn', () => send({ type: 'eqOn', target: eq.target, on: !eq.msg.on }));
+for (const kind of ['hp', 'lp']) {
+  eqButton(kind === 'hp' ? 'eqHp' : 'eqLp', () => {
+    const on = !filterOn(kind);
+    sendEq();
+    eq.holdUntil = 0;
+    eq.drag = null;
+    eq.band = on ? filterBand(kind) : 1; // pick it, so the next drag moves it
+    send({ type: 'eqFilter', target: eq.target, kind, on });
+  });
+}
+eqButton('eqFlat', () => setBand({ g: .5 }));
+eqButton('eqNarrow', (b) => setBand({ q: b.q - .08 }));
+eqButton('eqWide', (b) => setBand({ q: b.q + .08 }));
+eqButton('eqPeak', () => setBand({ f: hzToF(bandHz(loudest().peak)) }));
+eqButton('eqUndo', () => {
+  eqPending = {};
+  eq.holdUntil = 0;
+  eq.undo.bands.forEach(({ type, f, g, q, hp, off }, i) => send(hp
+    ? { type: 'eqFilter', target: eq.target, kind: 'hp', on: !off, f: f / HP_SPAN }
+    : { type: 'eqBand', target: eq.target, band: i + 1, bandType: type, f, g, q }));
+  send({ type: 'eqOn', target: eq.target, on: eq.undo.on });
+});
+$('eqDone').addEventListener('click', closeEq);
+
+$('full').addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => notice('Full screen is not available here'));
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---------- Render ----------
+function press(el, on, label, detail) {
+  el.classList.toggle('on', on);
+  el.setAttribute('aria-pressed', on);
+  el.firstChild.data = label;
+  el.lastChild.textContent = detail;
+}
+function render() {
+  const ok = !!state?.online;
+  document.body.classList.toggle('offline', !ok);
+  $('status').classList.toggle('ok', ok);
+  $('status').textContent = ok ? 'XR18 CONNECTED' : state ? 'MIXER OFFLINE' : 'NO LINK TO SERVER';
+  if (!ok) for (const id of STRIP_IDS) if (strips[id].drag) strips[id].cancel();
+  if (!ok) {
+    bands = []; holds = [];
+    for (const id of STRIP_IDS) strips[id].num.classList.remove('clip', 'signal');
+  }
+  drawRta();
+  renderEq();
+  document.body.classList.toggle('monitor', mix > 0);
+  document.body.classList.toggle('fx', !!state?.mixes[mix]?.fx);
+  if (!state) return;
+  renderMixes();
+
+  for (const id of STRIP_IDS) {
+    const s = strips[id], d = stripView(id);
+    if (!d) continue;
+    s.name.textContent = d.label;
+    s.name.disabled = !canEq(id);
+    s.muted = d.muted;
+    if (d.color) s.el.style.setProperty('--color', d.color);
+    s.el.classList.toggle('muted', !!d.muted);
+    s.mute.disabled = mix > 0;
+    s.mute.firstChild.textContent = d.muted ? 'MUTED' : id === 'lr' ? 'HOLD' : 'MUTE';
+    s.mute.setAttribute('aria-pressed', !!d.muted);
+    s.mute.setAttribute('aria-label', `Mute ${d.label}`);
+    s.track.setAttribute('aria-label', d.label);
+    if (!s.drag && Date.now() > s.holdUntil) s.show(d.fader);
+  }
+
+  for (const b of groupButtons) {
+    const g = state.groups[b.dataset.group];
+    press(b, g.on, g.on ? `${g.label} MUTED` : `MUTE ${g.label}`,
+      g.live == null ? 'Waiting for mixer' : g.on ? (g.live ? `${g.live} back on` : 'Tap to bring back')
+        : g.live ? `${g.live} live` : 'Already muted');
+  }
+  const bass = state.strips[state.bassId], n = state.fxMuted;
+  press($('fx'), n === 4, n === 4 ? 'FX MUTED' : 'ALL FX MUTE',
+    n == null ? 'Waiting for mixer' : n === 4 ? 'Tap to bring FX back' : n ? `${n} of 4 already muted` : 'FX returns live');
+  press($('bass'), !!bass.muted, bass.muted ? 'BASS MUTED' : 'BASS MUTE', `Ch ${state.bassId.slice(2)} ${bass.label}`);
+  if (state.tempo && !beat) showTempo(state.tempo.bpm);
+}
+function renderMixes() {
+  const buses = Object.keys(state.mixes).map(Number);
+  const nav = $('mixes');
+  if (nav.children.length !== buses.length + 1) {
+    nav.replaceChildren(...[0, ...buses].map((bus) => {
+      const b = document.createElement('button');
+      b.dataset.bus = bus;
+      onPress(b, () => selectMix(bus));
+      return b;
+    }));
+  }
+  for (const b of nav.children) {
+    const bus = Number(b.dataset.bus);
+    b.textContent = bus ? state.mixes[bus].label.replace(/ mon(itor)?$/i, '') : 'MAIN';
+    b.setAttribute('aria-pressed', bus === mix);
+  }
+  if (mix) $('mixTitle').firstChild.textContent = state.mixes[mix].label + (state.mixes[mix].fx ? ' send' : '');
+}
+connect();
+</script>
+</body>
+</html>
