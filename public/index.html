@@ -72,7 +72,7 @@
   body.monitor #mixTitle { display: flex; }
   body.monitor .strip { background: #1c1038; }
   body.monitor.fx .strip { background: #04282b; }
-  body.monitor .strip[data-id=sub] { visibility: hidden; }
+  body.monitor .strip[data-id=sub], body.monitor .strip[data-id=music] { opacity: 0; pointer-events: none; }
   body.monitor .strip[data-id=lr] .fill { background: var(--notice); }
   body.monitor .mute, body.monitor .strip[data-id=lr] .mute { background: none; visibility: hidden; cursor: default; }
   body.monitor .strip.muted .mute { visibility: visible; color: #ff8088; }
@@ -83,7 +83,7 @@
   main { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) clamp(110px, 21vh, 190px); gap: var(--gap); }
   body.offline main { opacity: .35; }
 
-  #strips { display: grid; grid-template-columns: repeat(18, minmax(0, 1fr)); gap: 5px; min-height: 0; }
+  #strips { display: grid; grid-template-columns: repeat(19, minmax(0, 1fr)); gap: 5px; min-height: 0; }
   .strip {
     display: flex; flex-direction: column; gap: 5px; min-width: 0; min-height: 0;
     padding: 6px 3px 3px; border-radius: 9px; background: var(--panel); text-align: center;
@@ -148,11 +148,11 @@
     background: var(--panel); border-radius: 10px; font-size: clamp(17px, 2.3vw, 34px); font-weight: 900;
   }
   #eqCanvas { flex: 1; min-height: 0; width: 100%; background: var(--panel); border-radius: 10px; touch-action: none; cursor: grab; }
-  #actions { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); min-height: 0; min-width: 0; }
+  #actions { display: grid; grid-template: 1fr 1fr / repeat(4, minmax(0, 1fr)); gap: var(--gap); min-height: 0; min-width: 0; }
   .big {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
     width: 100%; height: 100%; min-height: 0; padding: 4px 8px; border: 4px solid; line-height: 1.1;
-    font-size: clamp(15px, 2vw, 34px); font-weight: 900; background: var(--panel); text-align: center;
+    font-size: clamp(15px, 1.9vw, 34px); font-weight: 900; background: var(--panel); text-align: center;
   }
   .big span { display: block; }
   .big small { font-size: clamp(12px, 1.2vw, 18px); font-weight: 700; color: var(--dim); }
@@ -164,11 +164,26 @@
   /* An active mute flashes once a second so it cannot be forgotten. The white border stays solid. */
   .red.on, #fx.on { animation: flash 1s steps(1) infinite; }
   @keyframes flash { 50% { background: #5c0a10; } }
+  #break { grid-column: span 2; border-color: #4da3ff; background: #0d2f5c; }
+  #break small { color: #fff; }
+  #break.on { background: #1668d8; border-color: #fff; animation: flash-blue 1s steps(1) infinite; }
+  @keyframes flash-blue { 50% { background: #0d2f5c; } }
+  #pad { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; background: #000c; }
+  #pad.open { display: flex; }
+  #padBox {
+    display: grid; grid-template: 1.1fr repeat(4, 1fr) 1.1fr / repeat(3, 1fr); gap: 8px; padding: 12px;
+    width: min(94vw, 520px); height: min(94vh, 660px); background: var(--panel); border: 3px solid var(--line); border-radius: 14px;
+  }
+  #padBox button { font-size: clamp(22px, 5vh, 42px); font-weight: 900; }
+  #padShow { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; font-size: clamp(28px, 8vh, 64px); font-weight: 900; }
+  #padShow.bad { color: #ff8088; font-size: clamp(22px, 5vh, 40px); }
+  #padCancel, #padSet { font-size: clamp(18px, 4vh, 32px) !important; }
+  #padSet { grid-column: span 2; background: #14803f; }
   #tap { border-color: var(--line); }
   #tap.beat { background: #fff; color: #000; }
   #tap.beat small { color: #000; }
 
-  /* Split screen next to Mixing Station: two rows of nine faders, buttons 3 x 2. */
+  /* Split screen next to Mixing Station: two rows of ten faders. */
   @media (max-aspect-ratio: 1/1) {
     main { grid-template-rows: minmax(0, 1fr) 26%; }
     header { flex-wrap: wrap; gap: 8px; justify-content: space-between; }
@@ -178,14 +193,13 @@
     #eqTitle, #eqRead { flex: 1 0 100%; }
     #eqRead { min-height: 54px; }
     #eqTop button { flex: 1; }
-    #strips { grid-template: 1fr 1fr / repeat(9, minmax(0, 1fr)); }
+    #strips { grid-template: 1fr 1fr / repeat(10, minmax(0, 1fr)); }
     :root { --cap: 36px; }
     #strips .strip { gap: 3px; }
-    #actions { grid-template: 1fr 1fr / repeat(3, minmax(0, 1fr)); }
     .name { font-size: clamp(11px, 2.1vw, 18px); }
     .db { font-size: clamp(13px, 2.6vw, 22px); min-height: 34px; }
     .mute { font-size: clamp(11px, 2vw, 17px); height: 48px; }
-    .big { font-size: clamp(15px, 3.2vw, 34px); border-width: 3px; }
+    .big { font-size: clamp(14px, 2.7vw, 34px); border-width: 3px; }
     .big small { font-size: clamp(12px, 2.1vw, 17px); }
   }
 </style>
@@ -225,16 +239,27 @@
     <button class="big red" data-group="all">MUTE ALL<small></small></button>
     <button class="big red" data-group="drums">MUTE DRUMS<small></small></button>
     <button class="big red" data-group="instruments">MUTE INSTRUMENTS<small></small></button>
-    <button class="big red" id="fx">ALL FX MUTE<small></small></button>
     <button class="big red" id="bass">BASS MUTE<small></small></button>
-    <button class="big" id="tap">TAP TEMPO<small>Tap along with the song</small></button>
+    <button class="big" id="break">BREAK<small></small></button>
+    <button class="big red" id="fx">ALL FX MUTE<small></small></button>
+    <button class="big" id="tap">TAP TEMPO<small>Tap along, or hold to type</small></button>
   </section>
 </main>
+<div id="pad" role="dialog" aria-label="Type the BPM">
+  <div id="padBox">
+    <div id="padShow" role="status"></div>
+    <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+    <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+    <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+    <button data-key="C">C</button><button data-key="0">0</button><button data-key="back" aria-label="Delete last digit">&#9003;</button>
+    <button id="padCancel">CANCEL</button><button id="padSet">SET BPM</button>
+  </div>
+</div>
 
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const STRIP_IDS = [...Array.from({ length: 16 }, (_, i) => `ch${i + 1}`), 'sub', 'lr'];
+const STRIP_IDS = [...Array.from({ length: 16 }, (_, i) => `ch${i + 1}`), 'music', 'sub', 'lr'];
 const UNITY = 0.75;        // fader position of 0 dB
 const HOLD_MS = 600;       // Main LR needs a hold to mute, so a stray tap can't kill the show
 const MIN_TRAVEL = 300;    // px of finger movement for full range, so short faders stay precise
@@ -302,7 +327,7 @@ function stripView(id) {
   if (!mix) return state.strips[id];
   const m = state.mixes[mix];
   if (id === 'lr') return { ...m, label: m.fx ? 'Effect level' : 'Master' };
-  if (id === 'sub') return null;
+  if (id === 'sub' || id === 'music') return null;
   return { ...state.strips[id], fader: m.sends[id.slice(2) - 1] };
 }
 function faderMessage(id, value) {
@@ -444,6 +469,9 @@ for (const b of groupButtons) onPress(b, () => {
   const g = state?.groups[b.dataset.group];
   if (ready() && g.live != null) send({ type: 'groupMute', group: b.dataset.group, muted: !g.on });
 });
+onPress($('break'), () => {
+  if (ready() && state.strips.music.fader != null) send({ type: 'break', on: state.break !== 'on' });
+});
 onPress($('fx'), () => {
   if (ready() && state.fxMuted != null) send({ type: 'fxMute', muted: state.fxMuted < 4 });
 });
@@ -466,9 +494,47 @@ onPress($('tap'), (e) => {
   showTempo(60000 / ms);
   send({ type: 'tempo', bpm: 60000 / ms });
 });
+// Hold TAP TEMPO to type the BPM instead.
+let padHold = 0, typed = '';
+function showPad(problem) {
+  $('padShow').classList.toggle('bad', !!problem);
+  $('padShow').textContent = problem || (typed ? `${typed} BPM` : 'BPM?');
+}
+onPress($('tap'), () => {
+  clearTimeout(padHold);
+  padHold = setTimeout(() => { taps = []; typed = ''; showPad(); $('pad').classList.add('open'); }, HOLD_MS);
+});
+for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur', 'keyup']) $('tap').addEventListener(t, () => clearTimeout(padHold));
+const closePad = () => $('pad').classList.remove('open');
+function setTyped() {
+  const bpm = Number(typed);
+  if (bpm < 30 || bpm > 300) { typed = ''; return showPad('30 to 300 only'); }
+  beat = { start: performance.now(), ms: 60000 / bpm };
+  showTempo(bpm);
+  send({ type: 'tempo', bpm });
+  closePad();
+}
+function padKey(key) {
+  if (key === 'C') typed = '';
+  else if (key === 'back') typed = typed.slice(0, -1);
+  else if (typed.length < 3) typed = String(Number(typed + key) || '');
+  showPad();
+}
+for (const b of document.querySelectorAll('[data-key]')) onPress(b, () => padKey(b.dataset.key));
+onPress($('padSet'), setTyped);
+onPress($('padCancel'), closePad);
+document.addEventListener('keydown', (e) => {
+  if (!$('pad').classList.contains('open')) return;
+  if (/^\d$/.test(e.key)) padKey(e.key);
+  else if (e.key === 'Backspace') padKey('back');
+  else if (e.key === 'Enter') setTyped();
+  else if (e.key === 'Escape') closePad();
+  else return;
+  e.preventDefault();
+});
 function showTempo(bpm) {
   $('tap').firstChild.data = `${bpm.toFixed(0)} BPM`;
-  $('tap').lastChild.textContent = `Tap tempo, ${Math.round(60000 / bpm)} ms`;
+  $('tap').lastChild.textContent = `${Math.round(60000 / bpm)} ms. Tap, or hold to type`;
 }
 (function flash() {
   const t = beat ? performance.now() - beat.start : Infinity;
@@ -840,6 +906,8 @@ function render() {
       g.live == null ? 'Waiting for mixer' : g.on ? (g.live ? `${g.live} back on` : 'Tap to bring back')
         : g.live ? `${g.live} live` : 'Already muted');
   }
+  press($('break'), !!state.break, { on: 'ON BREAK', ending: 'BAND COMING BACK' }[state.break] ?? 'BREAK',
+    { on: 'Tap when the band is back', ending: 'Mics come on when the music is out' }[state.break] ?? 'Mutes the band, fades the music in');
   const bass = state.strips[state.bassId], n = state.fxMuted;
   press($('fx'), n === 4, n === 4 ? 'FX MUTED' : 'ALL FX MUTE',
     n == null ? 'Waiting for mixer' : n === 4 ? 'Tap to bring FX back' : n ? `${n} of 4 already muted` : 'FX returns live');

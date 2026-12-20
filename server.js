@@ -24,6 +24,11 @@ const MUTE_GROUPS = {
   instruments: ['INSTRUMENTS', [10, 11, 12]],
 };
 
+// BREAK mutes the channels listed, then fades in the music on the mixer's aux input (17/18).
+const BREAK_CHANNELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+const BREAK_IN_MS = 3000, BREAK_OUT_MS = 2000;
+const BREAK_LEVEL = 0.375; // music level until you set one: -20 dB. After that the last break's level is used
+
 // Mix buttons on the deck, in order. Names come from the mixer; these are the fallbacks.
 const MIX_BUSES = { 1: 'Vox 1 Mon', 2: 'Vox 2 Mon', 3: 'Vox 3 Mon', 4: 'Vox 4 Mon', 5: 'Drum Mon', 6: 'Sub' };
 
@@ -76,6 +81,9 @@ STRIPS.sub = {
   eq: `bus${SUB_BUSES[0]}`,
   fader: SUB_BUSES.map((b) => `/bus/${b}/mix/fader`),
   on: SUB_BUSES.map((b) => `/bus/${b}/mix/on`),
+};
+STRIPS.music = {
+  label: 'Music', color: '#d4e157', name: '/rtn/aux/config/name', fader: ['/rtn/aux/mix/fader'], on: ['/rtn/aux/mix/on'],
 };
 STRIPS.lr = { label: 'Main LR', eq: 'lr', fader: ['/lr/mix/fader'], on: ['/lr/mix/on'] };
 
@@ -177,6 +185,10 @@ function write(address, type, value) {
 
 // Mutes go out one at a time, because the mixer can drop packets sent in a burst, and each
 // one is checked and re-sent if it did not arrive.
+// While the mixer is silent (Wi-Fi dropout) the tries are not used up, for up to 30 s.
+const PENDING_MS = 30000;
+// Meters arrive 20 times a second while a deck is open, so silence shows up quickly.
+const hearing = () => Date.now() - lastHeard < (wss.clients.size ? 300 : 3000);
 const onQueue = [];
 let onTimer = null;
 function drainOn() {
@@ -192,7 +204,8 @@ function drainOn() {
 function checkOn(address) {
   const p = pendingOn.get(address);
   if (!p) return;
-  if (p.left-- <= 0) { pendingOn.delete(address); return; }
+  if (hearing()) p.left--;
+  if (p.left < 0 || Date.now() - p.at > PENDING_MS) { pendingOn.delete(address); return; }
   query(address);
   verifyTimers.set(address, setTimeout(checkOn, SETTLE_MS + 50, address));
 }
@@ -200,7 +213,7 @@ function setOn(addresses, on) {
   for (const a of addresses) {
     values.set(a, on ? 1 : 0);
     lastWrite.set(a, Date.now());
-    pendingOn.set(a, { value: on ? 1 : 0, left: 10 });
+    pendingOn.set(a, { value: on ? 1 : 0, left: 10, at: Date.now() });
     onQueue.push(a);
     if (on) wentLive(a);
   }
@@ -210,7 +223,9 @@ function setOn(addresses, on) {
 
 // ---------- Mute groups ----------
 // held = the channels this group muted, so only those come back. null = group is off.
-const GROUPS = Object.fromEntries(Object.entries(MUTE_GROUPS).map(([id, [label, chs]]) => [id, {
+const GROUPS = Object.fromEntries(Object.entries({
+  ...MUTE_GROUPS, break: ['BREAK', BREAK_CHANNELS],
+}).map(([id, [label, chs]]) => [id, {
   label, chs, on: chs.map((ch) => STRIPS[`ch${ch}`].on[0]), held: null,
 }]));
 const heldElsewhere = (g, a) => Object.values(GROUPS).some((o) => o !== g && o.held?.has(a));
@@ -240,6 +255,53 @@ function setGroup(g, muted) {
   }
   g.held = null;
   setOn(back, true);
+}
+
+// ---------- Break music ----------
+const MUSIC = STRIPS.music.fader[0];
+const FADE_STEP_MS = 50, NEARLY_OFF = 0.05;
+let breakState = null;          // null, 'on', or 'ending' while the music fades before the band returns
+let musicLevel = BREAK_LEVEL;
+let fade = null;
+function stopFade() { clearInterval(fade); fade = null; }
+function fadeMusic(to, ms, done) {
+  stopFade();
+  const from = known(MUSIC);
+  let gone = 0, last = Date.now(), extra = 0;
+  fade = setInterval(() => {
+    const now = Date.now();
+    const heard = hearing();
+    if (heard) gone += now - last; // pauses while the mixer is away
+    last = now;
+    if (!heard) return;
+    write(MUSIC, 'f', from + (to - from) * Math.min(1, gone / ms));
+    if (gone < ms) return;
+    if (extra++ === 0) done?.();
+    else if (extra > 10) stopFade(); // the last value keeps going out for half a second in case some are lost
+  }, FADE_STEP_MS);
+}
+function startBreak() {
+  if (breakState === 'on') return;
+  if (!breakState) {
+    const now = known(MUSIC);
+    if (now > NEARLY_OFF) musicLevel = now; // music already up: keep it there
+    setGroup(GROUPS.break, true);
+    setOn(STRIPS.music.on, true);
+  }
+  breakState = 'on';
+  fadeMusic(musicLevel, BREAK_IN_MS);
+}
+function endBreak() {
+  if (breakState !== 'on') return;
+  if (fade) { // tapped by mistake: bring the band straight back
+    breakState = null;
+    setGroup(GROUPS.break, false);
+    fadeMusic(0, BREAK_OUT_MS / 4);
+    return;
+  }
+  if (known(MUSIC) > NEARLY_OFF) musicLevel = known(MUSIC);
+  breakState = 'ending';
+  fadeMusic(0, BREAK_OUT_MS, () => { breakState = null; setGroup(GROUPS.break, false); });
 }
 
 udp.on('message', (buf, from) => {
@@ -337,6 +399,11 @@ function refreshEqs(latest) {
 const actions = {
   fader({ id, value }) {
     if (!Object.hasOwn(STRIPS, id) || !Number.isFinite(value)) return;
+    if (id === 'music') {
+      if (breakState === 'ending') return; // let it finish, the band is coming back
+      stopFade();
+      if (breakState && value > NEARLY_OFF) musicLevel = clamp(value);
+    }
     STRIPS[id].fader.forEach((a) => write(a, 'f', clamp(value)));
   },
   /** One channel's level in one monitor, sub or effect mix. ch is 1-16. */
@@ -402,8 +469,12 @@ const actions = {
   bassMute({ muted }) {
     if (typeof muted === 'boolean') setOn(STRIPS[BASS_ID].on, !muted);
   },
+  break({ on }) {
+    if (on === true) startBreak();
+    else if (on === false) endBreak();
+  },
   groupMute({ group, muted }) {
-    if (Object.hasOwn(GROUPS, group) && typeof muted === 'boolean') setGroup(GROUPS[group], muted);
+    if (Object.hasOwn(MUTE_GROUPS, group) && typeof muted === 'boolean') setGroup(GROUPS[group], muted);
   },
   fxMute({ muted }) {
     if (typeof muted !== 'boolean') return;
@@ -460,6 +531,7 @@ function snapshot() {
     mixes: Object.fromEntries(Object.entries(MIXES).map(([bus, m]) => [bus, {
       ...view(m), fx: m.fx, sends: m.sends.map((a) => values.get(a) ?? null),
     }])),
+    break: breakState,
     bassId: BASS_ID,
     rtaSource: values.get(RTA_SOURCE) ?? null,
     rtaMain: RTA_LR,

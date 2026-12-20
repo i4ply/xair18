@@ -35,6 +35,9 @@ for (let c = 1; c <= 16; c++) {
   for (let b = 1; b <= 10; b++) put(`/ch/${ch}/mix/${String(b).padStart(2, '0')}/level`, 'f', 0);
 }
 
+put('/rtn/aux/config/name', 's', '');
+put('/rtn/aux/mix/on', 'i', 1);
+put('/rtn/aux/mix/fader', 'f', 0);
 put('/-stat/rta/source', 'i', 0);
 
 // Fake meters: a sloping spectrum with a ring near 2.5 kHz, and channel 1 clipping now and then.

@@ -5,9 +5,10 @@ A big-button touch screen for running front of house from the stage with a Behri
 - 16 channel faders, Sub and Main LR, with mutes. Hold a dB number to set that fader to 0 dB
 - Monitor, sub and effects mixes, returning to the main mix after 30 seconds untouched
 - MUTE ALL, MUTE DRUMS, MUTE INSTRUMENTS, ALL FX MUTE and BASS MUTE, flashing while on
+- BREAK: mutes the band and fades in music from the aux input (17/18). Tap again to fade it out and bring the band back
 - Analyser across the top with the loudest frequency labelled, plus clip lights
 - EQ with HP and LP filters: tap a channel's name
-- Tap tempo (shows the BPM)
+- Tap tempo, or hold the button to type the BPM (shown on the button only)
 
 ## Install on an Android tablet
 
