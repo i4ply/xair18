@@ -47,7 +47,7 @@ function meterPacket(meter) {
   const blob = Buffer.alloc(4 + n * 2);
   blob.writeInt32LE(n, 0);
   for (let i = 0; i < n; i++) {
-    let db = -30 - Math.random() * 20;
+    let db = -14 - (i * 7) % 30 - Math.random() * 12;
     if (meter === '/meters/4') db = -35 - i * 0.3 - Math.random() * 8 + (i === 70 ? 35 : 0);
     else if (i === 0 && Date.now() % 4000 < 200) db = -0.5;
     blob.writeInt16LE(Math.round(db * 256), 4 + i * 2);

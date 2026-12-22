@@ -135,7 +135,14 @@ const FX_ON = [1, 2, 3, 4].map((n) => `/rtn/${n}/mix/on`);
 const RTA_SOURCE = '/-stat/rta/source';
 const RTA_LR = 31;                 // analyser source number for Main LR
 const RTA_METER = '/meters/4';      // 100 analyser bands
-const CHANNEL_METER = '/meters/1';  // input levels, channels 1-16 first
+const CHANNEL_METER = '/meters/1';  // 40 levels, in the order below. All are before the fader except Main LR
+const LEVEL_AT = {
+  ch: (n) => [n - 1],                    // channels 1-16
+  aux: [16, 17],                         // left, right
+  rtn: (n) => [16 + 2 * n, 17 + 2 * n],  // FX returns 1-4, left and right
+  bus: (n) => [25 + n],                  // buses 1-6
+  lr: [36, 37],
+};
 const FX_TYPE = `/fx/${TAP_DELAY.fxSlot}/type`;
 
 const watched = new Set([...FX_ON, RTA_SOURCE]);
@@ -156,6 +163,7 @@ let tempo = null;               // { bpm, ms }
 const pendingOn = new Map();    // mute address -> { value, left }, until the mixer confirms it
 const eqWatched = new Set();    // EQ addresses, followed only while an EQ screen is open
 let channelLevels = [];         // dBFS, channels 1-16
+let otherLevels = {};           // dBFS for the Music, Sub and Main LR faders, and each mix's master
 
 // ---------- Mixer link ----------
 const udp = dgram.createSocket('udp4');
@@ -345,8 +353,19 @@ function onMeters(address, blob) {
   if (!Buffer.isBuffer(blob)) return;
   const levels = [];
   for (let i = 4; i + 1 < blob.length; i += 2) levels.push(Math.round(blob.readInt16LE(i) / 256));
-  if (address === CHANNEL_METER) { channelLevels = levels.slice(0, CHANNELS.length); return; }
-  const msg = JSON.stringify({ type: 'meters', rta: levels, ch: channelLevels });
+  if (address === CHANNEL_METER) {
+    const level = (at) => Math.max(...at.map((i) => levels[i] ?? -128)); // the louder side of a stereo pair
+    channelLevels = CHANNELS.map((_, i) => level(LEVEL_AT.ch(i + 1)));
+    otherLevels = {
+      music: level(LEVEL_AT.aux),
+      sub: level(SUB_BUSES.flatMap(LEVEL_AT.bus)),
+      lr: level(LEVEL_AT.lr),
+      mixes: Object.fromEntries(Object.entries(MIXES).map(([bus, m]) => [
+        bus, level(m.fx ? LEVEL_AT.rtn(m.fx) : LEVEL_AT.bus(Number(bus)))])),
+    };
+    return;
+  }
+  const msg = JSON.stringify({ type: 'meters', rta: levels, ch: channelLevels, ...otherLevels });
   for (const c of wss.clients) {
     // Meters are disposable: skip a frame rather than queue it behind a slow link.
     if (c.readyState === WebSocket.OPEN && c.bufferedAmount < 4096) c.send(msg);
