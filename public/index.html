@@ -19,6 +19,7 @@
     --mute: #f0202d;
     --notice: #ffc400;
     --cap: 58px;
+    --meter: clamp(7px, .7vw, 12px);
     --gap: clamp(5px, .8vw, 12px);
   }
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
@@ -114,7 +115,7 @@
   .db span { position: relative; }
   .track { position: relative; flex: 1; min-height: 0; touch-action: none; cursor: ns-resize; border-radius: 10px; }
   /* Travel is inset by half the cap, so the cap never leaves the track. */
-  .travel { position: absolute; inset: calc(var(--cap) / 2) 0; }
+  .travel { position: absolute; inset: calc(var(--cap) / 2) calc(var(--meter) + 3px) calc(var(--cap) / 2) 0; }
   .groove { position: absolute; inset: 0 30%; background: var(--groove); border-radius: 6px; overflow: hidden; }
   .fill { position: absolute; inset: auto 0 0; height: calc(var(--v, 0) * 100%); background: var(--color, var(--level)); }
   .zero { position: absolute; inset: auto 8% 75%; height: 3px; margin-bottom: -1.5px; background: var(--line); }
@@ -124,9 +125,9 @@
   }
   .cap::after { content: ""; position: absolute; inset: calc(50% - 3px) 8%; background: #000; border-radius: 3px; }
   .track.drag .cap { background: #fff; outline: 4px solid #6db8ff; }
-  /* Live level, -60 dB at the bottom to 0 at the top. Drawn over the cap so the cap never hides it. */
+  /* Live level, -60 dB at the bottom to 0 at the top. It has its own lane, so the bar and the cap never cover each other. */
   .meter {
-    position: absolute; inset: 0 5% 0 auto; width: clamp(7px, 15%, 12px); overflow: hidden; pointer-events: none;
+    position: absolute; inset: 0 0 0 auto; width: var(--meter); overflow: hidden; pointer-events: none;
     border: 1px solid #000; border-radius: 4px;
     background: linear-gradient(to top, #35d07f 70%, #ffc400 70% 95%, #ff2f3c 95%);
   }
