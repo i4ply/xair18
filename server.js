@@ -303,17 +303,19 @@ function startBreak() {
   breakState = 'on';
   fadeMusic(musicLevel, BREAK_IN_MS);
 }
+/** Once faded out, so a song or phone noise on the aux input cannot reach the house mid-set. */
+const muteMusic = () => setOn(STRIPS.music.on, false);
 function endBreak() {
   if (breakState !== 'on') return;
   if (fade) { // tapped by mistake: bring the band straight back
     breakState = null;
     setGroup(GROUPS.break, false);
-    fadeMusic(0, BREAK_OUT_MS / 4);
+    fadeMusic(0, BREAK_OUT_MS / 4, muteMusic);
     return;
   }
   if (known(MUSIC) > NEARLY_OFF) musicLevel = known(MUSIC);
   breakState = 'ending';
-  fadeMusic(0, BREAK_OUT_MS, () => { breakState = null; setGroup(GROUPS.break, false); });
+  fadeMusic(0, BREAK_OUT_MS, () => { breakState = null; muteMusic(); setGroup(GROUPS.break, false); });
 }
 
 udp.on('message', (buf, from) => {
