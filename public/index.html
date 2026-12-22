@@ -57,7 +57,10 @@
   }
   #notice:empty { display: none; }
   #notice { max-width: 90vw; color: var(--notice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #full { height: 46px; padding: 0 14px; font-size: 15px; }
+  #full, #rtaShow { height: 46px; padding: 0 14px; font-size: 15px; white-space: nowrap; }
+  #rtaShow { min-width: 74px; }
+  #rtaShow[aria-pressed=true] { background: #1668d8; }
+  body.eq #rtaShow { visibility: hidden; } /* the EQ screen has its own analyser */
 
   #scope { flex: none; display: flex; gap: var(--gap); height: clamp(60px, 13vh, 120px); }
   #mixTitle {
@@ -80,6 +83,10 @@
     display: block; flex: 1; width: 0; min-width: 0; height: 100%; padding: 0;
     background: var(--panel); border-radius: 9px;
   }
+  /* Analyser hidden: the faders get its height. A monitor mix keeps its name, as a slim banner. */
+  body:not(.rta) #scope, body:not(.rta) #rta { display: none; }
+  body.monitor:not(.rta, .eq) #scope { display: flex; height: 44px; }
+  body:not(.rta) #mixTitle { flex: 1; flex-direction: row; align-items: baseline; align-content: center; gap: .8em; font-size: 30px; line-height: 44px; }
   main { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) clamp(110px, 21vh, 190px); gap: var(--gap); }
   body.offline main { opacity: .35; }
 
@@ -217,6 +224,7 @@
   <div id="status" role="status">CONNECTING</div>
   <nav id="mixes" aria-label="Mix"></nav>
   <div id="notice" role="alert"></div>
+  <button id="rtaShow" aria-pressed="false" aria-controls="rta">RTA</button>
   <button id="full">Full screen</button>
 </header>
 <div id="scope">
@@ -608,7 +616,7 @@ function loudest() {
 }
 function drawRta() {
   drawQueued = false;
-  if (eq) return;
+  if (eq || !document.body.classList.contains('rta')) return;
   const { g, w, h } = canvas($('rta'));
   const base = h - 15, top = 4, bw = w / 100;
   const y = (db) => base - (base - top) * Math.min(1, Math.max(0, (db - RTA_FLOOR) / (RTA_TOP - RTA_FLOOR)));
@@ -641,6 +649,11 @@ function drawRta() {
 }
 $('rta').addEventListener('pointerdown', () => {
   if (ready() && state.rtaSource !== state.rtaMain) send({ type: 'rtaMain' });
+});
+
+onPress($('rtaShow'), () => {
+  $('rtaShow').setAttribute('aria-pressed', document.body.classList.toggle('rta'));
+  drawRta();
 });
 
 // ---------- EQ screen ----------

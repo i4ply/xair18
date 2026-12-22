@@ -6,7 +6,8 @@ A big-button touch screen for running front of house from the stage with a Behri
 - Monitor, sub and effects mixes, returning to the main mix after 30 seconds untouched
 - MUTE ALL, MUTE DRUMS, MUTE INSTRUMENTS, ALL FX MUTE and BASS MUTE, flashing while on
 - BREAK: mutes the band and fades in music from the aux input (17/18). Tap again to fade it out and bring the band back
-- Analyser across the top with the loudest frequency labelled, plus clip lights
+- Analyser across the top with the loudest frequency labelled. It starts hidden to give the faders more height: tap **RTA** to show or hide it
+- Clip lights: a channel number turns red
 - A live level bar on every fader. Channel, Music and Sub bars show the sound before the fader, so they move even when it is down or muted (grey when muted). Main LR shows what is going out
 - EQ with HP and LP filters: tap a channel's name
 - Tap tempo, or hold the button to type the BPM (shown on the button only)
