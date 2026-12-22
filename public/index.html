@@ -117,6 +117,14 @@
   }
   .cap::after { content: ""; position: absolute; inset: calc(50% - 3px) 8%; background: #000; border-radius: 3px; }
   .track.drag .cap { background: #fff; outline: 4px solid #6db8ff; }
+  /* Live level, -60 dB at the bottom to 0 at the top. Drawn over the cap so the cap never hides it. */
+  .meter {
+    position: absolute; inset: 0 5% 0 auto; width: clamp(7px, 15%, 12px); overflow: hidden; pointer-events: none;
+    border: 1px solid #000; border-radius: 4px;
+    background: linear-gradient(to top, #35d07f 70%, #ffc400 70% 95%, #ff2f3c 95%);
+  }
+  .meter i { position: absolute; inset: 0; background: #2a2f34; transform-origin: top; }
+  .strip.muted .meter { filter: grayscale(1); }
   .strip.unknown .cap { visibility: hidden; }
   .strip[data-id=lr] { background: #2b3138; }
   .strip[data-id=lr] .groove, .strip[data-id=lr] .mute { background: #4a535c; }
@@ -265,6 +273,7 @@ const HOLD_MS = 600;       // Main LR needs a hold to mute, so a stray tap can't
 const MIN_TRAVEL = 300;    // px of finger movement for full range, so short faders stay precise
 const SEND_MS = 30;        // fader message rate while dragging
 const MIX_TIMEOUT_MS = 30000; // back to MAIN after this long without a touch
+const METER_FLOOR = -60;   // dB at the bottom of the level bars
 const SETTLE_MS = 400;     // keep our own fader position this long after letting go
 
 let ws = null, state = null, lastMessage = 0, noticeTimer = 0;
@@ -341,6 +350,7 @@ function selectMix(next) {
   // Finish any move while it still belongs to the old mix.
   for (const id of STRIP_IDS) { strips[id].end(); strips[id].holdUntil = 0; }
   mix = next;
+  clearLevels();
   lastTouch = Date.now();
   render();
 }
@@ -364,11 +374,12 @@ for (const id of STRIP_IDS) {
   el.innerHTML = `<div class="num">${id.startsWith('ch') ? id.slice(2) : '\u00a0'}</div><button class="name"></button><button class="db"><span>--</span></button>
     <div class="track" role="slider" tabindex="0" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100">
       <div class="travel"><div class="groove"><div class="fill"></div></div><div class="zero"></div><div class="cap"></div></div>
+      <div class="meter"><i></i></div>
     </div>
     <button class="mute"><span>MUTE</span></button>`;
   $('strips').append(el);
   const q = (s) => el.querySelector(s);
-  const s = strips[id] = { el, num: q('.num'), clipUntil: 0, name: q('.name'), db: q('.db'), track: q('.track'), mute: q('.mute'),
+  const s = strips[id] = { el, num: q('.num'), clipUntil: 0, meter: q('.meter i'), level: METER_FLOOR, name: q('.name'), db: q('.db'), track: q('.track'), mute: q('.mute'),
     value: null, muted: null, drag: null, holdUntil: 0 };
 
   const show = (v) => {
@@ -551,7 +562,24 @@ const hzBand = (hz) => 90 + 10 * Math.log2(hz / 10000);
 const hzText = (hz) => hz >= 1000 ? `${(hz / 1000).toFixed(hz < 9950 ? 1 : 0)}k` : hz.toFixed(0);
 let bands = [], holds = [], drawQueued = false;
 
-function showMeters({ rta, ch }) {
+/** Level bars: jump up at once, fall 40 dB a second so a peak can be seen. */
+function showLevel(id, db) {
+  const s = strips[id], level = Math.min(0, Math.max(METER_FLOOR, db ?? METER_FLOOR, s.level - 2));
+  if (level === s.level) return;
+  s.level = level;
+  s.meter.style.transform = `scaleY(${level / METER_FLOOR})`;
+}
+function clearLevels() {
+  for (const id of STRIP_IDS) { strips[id].level = METER_FLOOR; strips[id].meter.style.transform = ''; }
+}
+let levelTimer = 0;
+function showMeters({ rta, ch, music, sub, lr, mixes }) {
+  clearTimeout(levelTimer);
+  levelTimer = setTimeout(clearLevels, 1000); // a bar must not freeze looking live when the mixer goes quiet
+  ch.forEach((db, i) => showLevel(`ch${i + 1}`, db));
+  showLevel('music', music);
+  showLevel('sub', sub);
+  showLevel('lr', mix ? mixes?.[mix] : lr);
   bands = rta;
   holds = rta.map((db, i) => Math.max(db, (holds[i] ?? -128) - 0.5)); // peaks fall 10 dB a second
   const now = Date.now();
