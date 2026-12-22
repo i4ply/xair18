@@ -57,13 +57,45 @@ cd "$APP" || exit 1
 [ -n "$1" ] && echo "$1" > mixer-ip
 [ -s mixer-ip ] || { echo "Type  deck  and your mixer's address, for example:  deck 192.168.1.50"; exit 1; }
 export XR18_IP="$(cat mixer-ip)"
+PAGE=http://localhost:3000
+
+# If this deck is already running, only open the page: a restart would forget that BREAK is on.
+# A deck that is stuck, or on an older version or another mixer address, is stopped first.
+running() { pgrep -f '^node server\.js$'; }
+for pid in $(running); do
+  if [ "$(readlink "/proc/$pid/cwd")" = "$(pwd -P)" ] \
+    && tr '\0' '\n' < "/proc/$pid/environ" | grep -qxF "XR18_IP=$XR18_IP" \
+    && curl -fs -m 3 -o /dev/null "$PAGE"; then
+    echo "The deck is already running. Opening it."
+    termux-open-url "$PAGE"
+    exit
+  fi
+done
+if [ -n "$(running)" ]; then
+  echo "Stopping the old deck"
+  kill $(running) 2>/dev/null
+  for _ in 1 2 3 4 5 6; do [ -z "$(running)" ] && break; sleep 0.5; done
+  [ -n "$(running)" ] && { kill -9 $(running) 2>/dev/null; sleep 0.5; }
+fi
+
 termux-wake-lock
-(sleep 2; termux-open-url http://localhost:3000) &
+(sleep 2; termux-open-url "$PAGE") &
 exec node server.js
 EOF
   chmod +x "$PREFIX/bin/deck.new"
   mv "$PREFIX/bin/deck.new" "$PREFIX/bin/deck"
+
+  # The Termux:Widget app shows the scripts in this folder as home-screen buttons.
+  mkdir -p "$HOME/.shortcuts"
+  chmod 700 "$HOME/.shortcuts"
+  cat > "$HOME/.shortcuts/Start Deck" <<'EOF'
+#!/data/data/com.termux/files/usr/bin/bash
+export PATH="/data/data/com.termux/files/usr/bin:$PATH"
+exec deck
+EOF
+  chmod 700 "$HOME/.shortcuts/Start Deck"
+
   echo
-  echo "DONE. Type  deck  to start it."
+  echo "DONE. Type  deck  to start it, or use the Start Deck button in Termux:Widget."
 }
 main "$@" </dev/null

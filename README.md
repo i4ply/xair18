@@ -31,6 +31,14 @@ deck 192.168.1.50
 | `deck update` | Get the newest version (needs internet) |
 | `deck back` | Return to the version before the last update |
 
+### Start Deck button on the home screen
+
+1. Install the Termux:Widget app from the same place as Termux, or Android refuses it: [F-Droid](https://f-droid.org/en/packages/com.termux.widget/) or [GitHub](https://github.com/termux/termux-widget/releases).
+2. In Android Settings > Apps > Termux, allow "Display over other apps". Without it, Android 10 and newer won't let the button open the deck.
+3. Hold an empty spot on the home screen, choose Widgets, and drag out Termux:Widget. Tap **Start Deck** in it.
+
+If you installed the deck before this button existed, run `deck update` first. Tapping the button while the deck is running just opens the page again.
+
 ## Run on a computer
 
 Needs Node.js 18 or newer. In PowerShell:
