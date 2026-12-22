@@ -173,6 +173,8 @@
   .big span { display: block; }
   .big small { font-size: clamp(12px, 1.2vw, 18px); font-weight: 700; color: var(--dim); }
   .red { border-color: var(--mute); }
+  .red.unmute { border-color: #35d07f; background: #0d3d24; }
+  .red.unmute small { color: #fff; }
   #fx { background: #5c0a10; }
   #fx small { color: #fff; }
   .red.on, #fx.on { background: var(--mute); border-color: #fff; }
@@ -487,7 +489,9 @@ for (const id of STRIP_IDS) {
 const groupButtons = [...document.querySelectorAll('[data-group]')];
 for (const b of groupButtons) onPress(b, () => {
   const g = state?.groups[b.dataset.group];
-  if (ready() && g.live != null) send({ type: 'groupMute', group: b.dataset.group, muted: !g.on });
+  if (!ready() || g.live == null) return;
+  if (g.canUnmuteAll) send({ type: 'groupUnmuteAll', group: b.dataset.group });
+  else send({ type: 'groupMute', group: b.dataset.group, muted: !g.on });
 });
 onPress($('break'), () => {
   if (ready() && state.strips.music.fader != null) send({ type: 'break', on: state.break !== 'on' });
@@ -944,9 +948,10 @@ function render() {
 
   for (const b of groupButtons) {
     const g = state.groups[b.dataset.group];
-    press(b, g.on, g.on ? `${g.label} MUTED` : `MUTE ${g.label}`,
+    b.classList.toggle('unmute', g.canUnmuteAll);
+    press(b, g.on, g.on ? `${g.label} MUTED` : g.canUnmuteAll ? `UNMUTE ${g.label}` : `MUTE ${g.label}`,
       g.live == null ? 'Waiting for mixer' : g.on ? (g.live ? `${g.live} back on` : 'Tap to bring back')
-        : g.live ? `${g.live} live` : 'Already muted');
+        : g.live ? `${g.live} live` : g.canUnmuteAll ? 'Muted now. Tap to unmute' : 'Already muted');
   }
   press($('break'), !!state.break, { on: 'ON BREAK', ending: 'BAND COMING BACK' }[state.break] ?? 'BREAK',
     { on: 'Tap when the band is back', ending: 'Mics come on when the music is out' }[state.break] ?? 'Mutes the band, fades the music in');

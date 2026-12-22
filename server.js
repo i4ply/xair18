@@ -264,6 +264,10 @@ function setGroup(g, muted) {
   g.held = null;
   setOn(back, true);
 }
+/** Every channel is muted but no group is keeping track of them, e.g. the deck was restarted
+    during a BREAK. Only then may a group button unmute channels it did not mute itself. */
+const canUnmuteAll = (g) => !g.held && !breakState && g.on.every((a) => values.get(a) === 0)
+  && !Object.values(GROUPS).some((o) => o.held && o.on.some((a) => g.on.includes(a)));
 
 // ---------- Break music ----------
 const MUSIC = STRIPS.music.fader[0];
@@ -495,6 +499,10 @@ const actions = {
   groupMute({ group, muted }) {
     if (Object.hasOwn(MUTE_GROUPS, group) && typeof muted === 'boolean') setGroup(GROUPS[group], muted);
   },
+  // Separate from groupMute, so a late or repeated "group off" can never unmute everything.
+  groupUnmuteAll({ group }) {
+    if (Object.hasOwn(MUTE_GROUPS, group) && canUnmuteAll(GROUPS[group])) setOn(GROUPS[group].on, true);
+  },
   fxMute({ muted }) {
     if (typeof muted !== 'boolean') return;
     if (muted) {
@@ -558,7 +566,7 @@ function snapshot() {
     groups: Object.fromEntries(Object.entries(GROUPS).map(([id, g]) => {
       const ons = g.on.map((a) => values.get(a));
       return [id, {
-        label: g.label, on: !!g.held, held: g.held?.size ?? 0,
+        label: g.label, on: !!g.held, held: g.held?.size ?? 0, canUnmuteAll: canUnmuteAll(g),
         live: ons.includes(undefined) ? null : ons.filter((v) => v === 1).length,
       }];
     })),
