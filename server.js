@@ -14,7 +14,6 @@ const CHANNELS = [
   ['Lead Gtr', GTR], ['Rhy Gtr', GTR], ['Bass', BASS],
   ['Ch 13', SPARE], ['Ch 14', SPARE], ['Ch 15', SPARE], ['Ch 16', SPARE],
 ];
-const BASS_CH        = 12;       // used by BASS MUTE
 const SUB_BUSES      = [6];      // Buses 1-5 are monitors. Never list a monitor bus here.
 
 // Mute group buttons: name and the channels each one mutes.
@@ -31,6 +30,10 @@ const BREAK_LEVEL = 0.375; // music level until you set one: -20 dB. After that 
 
 // Mix buttons on the deck, in order. Names come from the mixer; these are the fallbacks.
 const MIX_BUSES = { 1: 'Vox 1 Mon', 2: 'Vox 2 Mon', 3: 'Vox 3 Mon', 4: 'Vox 4 Mon', 5: 'Drum Mon', 6: 'Sub' };
+
+// MORE ME: each tap turns one channel up in one monitor mix, and holding it puts the level back.
+// The house mix is not touched. ch is your channel, bus is your monitor (1-5, never the sub).
+const MORE_ME = { ch: 12, bus: 3, stepDb: 2, steps: 3 }; // at most steps x stepDb louder than where you started
 
 // Tap tempo always shows and flashes the BPM. To ALSO set a delay time on the mixer,
 // run with LOG_FX=1, move the delay time in Mixing Station, and copy what is printed.
@@ -92,8 +95,6 @@ STRIPS.music = {
   label: 'Music', color: '#d4e157', name: '/rtn/aux/config/name', fader: ['/rtn/aux/mix/fader'], on: ['/rtn/aux/mix/on'],
 };
 STRIPS.lr = { label: 'Main LR', eq: 'lr', fader: ['/lr/mix/fader'], on: ['/lr/mix/on'] };
-
-const BASS_ID = `ch${BASS_CH}`;
 
 const MIXES = {}; // send number -> its master and the 16 channel sends feeding it
 for (const [bus, label] of Object.entries(MIX_BUSES)) {
@@ -381,6 +382,27 @@ function checkRestoredBreak() {
 }
 restoreState();
 
+// ---------- MORE ME ----------
+const MORE_SEND = MIXES[MORE_ME.bus].sends[MORE_ME.ch - 1];
+const MORE_MIN = 0.0625;        // -60 dB: below this the channel is not really in that monitor
+const MORE_MATCH = 0.004;       // the mixer rounds send levels to 1/160
+let moreStart = null;           // level before the first tap
+// The mixer's fader law, both ways.
+const toDb = (f) => (f >= 0.5 ? f * 40 - 30 : f >= 0.25 ? f * 80 - 50 : f >= 0.0625 ? f * 160 - 70 : f * 480 - 90);
+const fromDb = (db) => clamp(db >= -10 ? (db + 30) / 40 : db >= -30 ? (db + 50) / 80 : db >= -60 ? (db + 70) / 160 : (db + 90) / 480);
+/** Taps in effect, read from the level itself: a tap lost on the way to the mixer does not count,
+    and a level set anywhere else (Mixing Station, the monitor's own faders) becomes the new start. */
+function moreMe() {
+  const now = values.get(MORE_SEND);
+  if (now === undefined) return null;
+  const levels = (start) => Array.from({ length: MORE_ME.steps + 1 }, (_, i) => (i ? fromDb(toDb(start) + i * MORE_ME.stepDb) : start));
+  let start = moreStart ?? now;
+  let taps = levels(start).findIndex((v) => Math.abs(v - now) < MORE_MATCH);
+  if (taps < 0) { start = now; taps = 0; }
+  const next = levels(start)[taps + 1];
+  return { start, taps, next: next > now + MORE_MATCH ? next : null, off: now < MORE_MIN };
+}
+
 udp.on('message', (buf, from) => {
   if (from.address !== XR18_IP) return;
   const msg = osc.decode(buf);
@@ -556,9 +578,6 @@ const actions = {
     if (Object.hasOwn(EQS, target) && typeof on === 'boolean') write(EQS[target].on, 'i', on ? 1 : 0);
   },
   rtaMain() { write(RTA_SOURCE, 'i', RTA_LR); },
-  bassMute({ muted }) {
-    if (typeof muted === 'boolean') setOn(STRIPS[BASS_ID].on, !muted);
-  },
   break({ on }) {
     if (on === true) startBreak();
     else if (on === false) endBreak();
@@ -569,6 +588,19 @@ const actions = {
   // Separate from groupMute, so a late or repeated "group off" can never unmute everything.
   groupUnmuteAll({ group }) {
     if (Object.hasOwn(MUTE_GROUPS, group) && canUnmuteAll(GROUPS[group])) setOn(GROUPS[group].on, true);
+  },
+  moreMe() {
+    known(MORE_SEND);
+    const m = moreMe();
+    if (m.off) throw new Refused('Your channel is off in this monitor. Bring it up there first');
+    if (m.next === null) return;
+    moreStart = m.start;
+    write(MORE_SEND, 'f', m.next);
+  },
+  moreMeReset() {
+    known(MORE_SEND);
+    const m = moreMe();
+    if (m.taps) write(MORE_SEND, 'f', m.start);
   },
   fxMute({ muted }) {
     if (typeof muted !== 'boolean') return;
@@ -626,7 +658,7 @@ function snapshot() {
       ...view(m), fx: m.fx, sends: m.sends.map((a) => values.get(a) ?? null),
     }])),
     break: breakState,
-    bassId: BASS_ID,
+    more: moreView(),
     rtaSource: values.get(RTA_SOURCE) ?? null,
     rtaMain: RTA_LR,
     fxMuted: fx.includes(undefined) ? null : fx.filter((v) => v === 0).length,
@@ -639,6 +671,16 @@ function snapshot() {
     })),
     tempo,
   });
+}
+function moreView() {
+  const m = moreMe();
+  return {
+    mix: view(MIXES[MORE_ME.bus]).label,
+    channel: view(STRIPS[`ch${MORE_ME.ch}`]).label,
+    db: m && m.taps * MORE_ME.stepDb,
+    max: !!m && m.next === null,
+    off: !!m && m.off,
+  };
 }
 function eqSnapshot(id) {
   const e = EQS[id];
