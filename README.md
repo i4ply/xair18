@@ -5,8 +5,9 @@ A big-button touch screen for running front of house from the stage with a Behri
 - 16 channel faders, Sub and Main LR, with mutes. Hold a dB number to set that fader to 0 dB
 - Monitor, sub and effects mixes, returning to the main mix after 30 seconds untouched
 - MUTE ALL, MUTE DRUMS, MUTE INSTRUMENTS, ALL FX MUTE and BASS MUTE, flashing while on
-- If every channel in a mute group is already muted, for example after restarting the deck during a BREAK, its button turns green and says UNMUTE. One tap unmutes them all
+- If every channel in a mute group is already muted, for example in Mixing Station, its button turns green and says UNMUTE. One tap unmutes them all
 - BREAK: mutes the band and fades in music from the aux input (17/18). Tap again to fade it out, mute the Music channel and bring the band back. The next BREAK unmutes Music by itself
+- If the deck restarts or crashes while BREAK or a mute button is on, the button comes back lit, and one tap brings back only what it muted. Channels unmuted elsewhere in the meantime are left alone. It is remembered for 12 hours
 - Analyser across the top with the loudest frequency labelled. It starts hidden to give the faders more height: tap **RTA** to show or hide it
 - Clip lights: a channel number turns red
 - A live level bar on every fader. Channel, Music and Sub bars show the sound before the fader, so they move even when it is down or muted (grey when muted). Main LR shows what is going out
