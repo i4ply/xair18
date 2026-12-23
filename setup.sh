@@ -59,7 +59,7 @@ cd "$APP" || exit 1
 export XR18_IP="$(cat mixer-ip)"
 PAGE=http://localhost:3000
 
-# If this deck is already running, only open the page: a restart would forget that BREAK is on.
+# If this deck is already running, only open the page: a restart would interrupt the show.
 # A deck that is stuck, or on an older version or another mixer address, is stopped first.
 running() { pgrep -f '^node server\.js$'; }
 for pid in $(running); do

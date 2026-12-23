@@ -46,6 +46,11 @@ const TAP_DELAY = {
   maxMs: 3000,      // delay time when the parameter is 1.0
 };
 const LOG_FX = process.env.LOG_FX === '1';
+
+// Which mute buttons are on is saved here, so a restart or crash does not forget. It is outside
+// the app folder so updates keep it too. Older than REMEMBER_HOURS means another gig: ignored.
+const STATE_FILE = process.env.DECK_STATE || require('path').join(require('os').homedir(), '.xr18-deck-state.json');
+const REMEMBER_HOURS = 12;
 /* ===================================================================== */
 
 if (!XR18_IP) {
@@ -54,6 +59,7 @@ if (!XR18_IP) {
 }
 
 const dgram = require('dgram');
+const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
@@ -242,6 +248,9 @@ const heldElsewhere = (g, a) => Object.values(GROUPS).some((o) => o !== g && o.h
 /** A channel was unmuted some other way: no group should touch it again. */
 function wentLive(address) {
   for (const g of Object.values(GROUPS)) g.held?.delete(address);
+  dropEmptyGroups();
+}
+function dropEmptyGroups() {
   for (const g of Object.values(GROUPS)) {
     if (g.held?.size === 0 && !g.on.some((a) => heldElsewhere(g, a))) g.held = null;
   }
@@ -265,8 +274,8 @@ function setGroup(g, muted) {
   g.held = null;
   setOn(back, true);
 }
-/** Every channel is muted but no group is keeping track of them, e.g. the deck was restarted
-    during a BREAK. Only then may a group button unmute channels it did not mute itself. */
+/** Every channel is muted but no group is keeping track of them, e.g. they were muted in
+    Mixing Station. Only then may a group button unmute channels it did not mute itself. */
 const canUnmuteAll = (g) => !g.held && !breakState && g.on.every((a) => values.get(a) === 0)
   && !Object.values(GROUPS).some((o) => o.held && o.on.some((a) => g.on.includes(a)));
 
@@ -276,6 +285,7 @@ const FADE_STEP_MS = 50, NEARLY_OFF = 0.05;
 let breakState = null;          // null, 'on', or 'ending' while the music fades before the band returns
 let musicLevel = BREAK_LEVEL;
 let fade = null;
+let fadeCut = false;            // the deck stopped mid-fade: the music fader is not at a level anyone chose
 function stopFade() { clearInterval(fade); fade = null; }
 function fadeMusic(to, ms, done) {
   stopFade();
@@ -302,6 +312,7 @@ function startBreak() {
     setOn(STRIPS.music.on, true);
   }
   breakState = 'on';
+  fadeCut = false;
   fadeMusic(musicLevel, BREAK_IN_MS);
 }
 /** Once faded out, so a song or phone noise on the aux input cannot reach the house mid-set. */
@@ -314,10 +325,62 @@ function endBreak() {
     fadeMusic(0, BREAK_OUT_MS / 4, muteMusic);
     return;
   }
-  if (known(MUSIC) > NEARLY_OFF) musicLevel = known(MUSIC);
+  if (known(MUSIC) > NEARLY_OFF && !fadeCut) musicLevel = known(MUSIC);
   breakState = 'ending';
   fadeMusic(0, BREAK_OUT_MS, () => { breakState = null; muteMusic(); setGroup(GROUPS.break, false); });
 }
+
+// ---------- Remembering across a restart ----------
+// Restoring only lights the buttons again. It never changes the mixer: the first read of each
+// channel goes through wentLive(), so anything unmuted while the deck was down is let go.
+let lastSaved = null;
+let breakUnchecked = false;     // a restored BREAK, until every channel it covers has been read
+const remembered = () => ({
+  mixer: XR18_IP,
+  held: Object.fromEntries(Object.entries(GROUPS).filter(([, g]) => g.held).map(([id, g]) => [id, [...g.held]])),
+  fx: fxRestore,
+  break: breakState && { musicLevel, midFade: !!fade || fadeCut },
+});
+function saveState() {
+  const state = remembered();
+  const json = JSON.stringify(state);
+  if (json === lastSaved) return;
+  lastSaved = json;
+  try {
+    // Written beside it and swapped in, so a crash cannot leave half a file.
+    fs.writeFileSync(`${STATE_FILE}.new`, JSON.stringify({ at: Date.now(), ...state }));
+    fs.renameSync(`${STATE_FILE}.new`, STATE_FILE);
+  } catch (err) {
+    console.error('Could not save which mutes are on:', err.message);
+  }
+}
+function restoreState() {
+  let s;
+  try { s = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch { return; } // first run, or unreadable
+  if (s?.mixer !== XR18_IP || !(Date.now() - s.at < REMEMBER_HOURS * 3600000)) return;
+  const only = (list, allowed) => list.filter((a) => allowed.includes(a));
+  for (const [id, g] of Object.entries(GROUPS)) {
+    if (Array.isArray(s.held?.[id])) g.held = new Set(only(s.held[id], g.on));
+  }
+  dropEmptyGroups();
+  if (Array.isArray(s.fx) && only(s.fx, FX_ON).length) fxRestore = only(s.fx, FX_ON);
+  if (s.break) {
+    // Also if it was already ending: the band is still muted, so one more tap finishes it.
+    breakState = 'on';
+    breakUnchecked = true;
+    fadeCut = !!s.break.midFade;
+    if (Number.isFinite(s.break.musicLevel)) musicLevel = Math.min(1, Math.max(0, s.break.musicLevel));
+  }
+  lastSaved = JSON.stringify(remembered());
+}
+/** The band was brought back some other way while the deck was down: that BREAK is over. */
+function checkRestoredBreak() {
+  const { on, held } = GROUPS.break;
+  if (!breakUnchecked || !on.every((a) => values.has(a))) return;
+  breakUnchecked = false;
+  if (breakState === 'on' && !held && on.some((a) => values.get(a) === 1)) breakState = null;
+}
+restoreState();
 
 // ---------- MORE ME ----------
 const MORE_SEND = MIXES[MORE_ME.bus].sends[MORE_ME.ch - 1];
@@ -371,6 +434,7 @@ udp.on('message', (buf, from) => {
   if (values.get(address) === value) return;
   values.set(address, value);
   if (value === 1 && address.endsWith('/mix/on')) wentLive(address);
+  checkRestoredBreak();
 
   // Someone else (e.g. Mixing Station) undid the FX mute: forget ours.
   if (fxRestore && value === 1 && FX_ON.includes(address)) fxRestore = null;
@@ -449,6 +513,7 @@ const actions = {
     if (id === 'music') {
       if (breakState === 'ending') return; // let it finish, the band is coming back
       stopFade();
+      fadeCut = false;
       if (breakState && value > NEARLY_OFF) musicLevel = clamp(value);
     }
     STRIPS[id].fader.forEach((a) => write(a, 'f', clamp(value)));
@@ -631,6 +696,7 @@ function eqSnapshot(id) {
   });
 }
 function broadcast() {
+  saveState();
   const msg = snapshot();
   for (const c of wss.clients) {
     if (c.readyState !== WebSocket.OPEN) continue;
