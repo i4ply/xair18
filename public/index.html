@@ -197,7 +197,7 @@
   #padShow.bad { color: #ff8088; font-size: clamp(22px, 5vh, 40px); }
   #padCancel, #padSet { font-size: clamp(18px, 4vh, 32px) !important; }
   #padSet { grid-column: span 2; background: #14803f; }
-  #tap { border-color: var(--line); }
+  #tap { grid-column: span 2; border-color: var(--line); }
   #tap.beat { background: #fff; color: #000; }
   #tap.beat small { color: #000; }
 
@@ -258,9 +258,8 @@
     <button class="big red" data-group="all">MUTE ALL<small></small></button>
     <button class="big red" data-group="drums">MUTE DRUMS<small></small></button>
     <button class="big red" data-group="instruments">MUTE INSTRUMENTS<small></small></button>
-    <button class="big red" id="bass">BASS MUTE<small></small></button>
-    <button class="big" id="break">BREAK<small></small></button>
     <button class="big red" id="fx">ALL FX MUTE<small></small></button>
+    <button class="big" id="break">BREAK<small></small></button>
     <button class="big" id="tap">TAP TEMPO<small>Tap along, or hold to type</small></button>
   </section>
 </main>
@@ -498,10 +497,6 @@ onPress($('break'), () => {
 });
 onPress($('fx'), () => {
   if (ready() && state.fxMuted != null) send({ type: 'fxMute', muted: state.fxMuted < 4 });
-});
-onPress($('bass'), () => {
-  const { muted } = state?.strips[state.bassId] ?? {};
-  if (ready() && muted != null) send({ type: 'bassMute', muted: !muted });
 });
 
 let taps = [], beat = null;
@@ -955,10 +950,9 @@ function render() {
   }
   press($('break'), !!state.break, { on: 'ON BREAK', ending: 'BAND COMING BACK' }[state.break] ?? 'BREAK',
     { on: 'Tap when the band is back', ending: 'Mics come on when the music is out' }[state.break] ?? 'Mutes the band, fades the music in');
-  const bass = state.strips[state.bassId], n = state.fxMuted;
+  const n = state.fxMuted;
   press($('fx'), n === 4, n === 4 ? 'FX MUTED' : 'ALL FX MUTE',
     n == null ? 'Waiting for mixer' : n === 4 ? 'Tap to bring FX back' : n ? `${n} of 4 already muted` : 'FX returns live');
-  press($('bass'), !!bass.muted, bass.muted ? 'BASS MUTED' : 'BASS MUTE', `Ch ${state.bassId.slice(2)} ${bass.label}`);
   if (state.tempo && !beat) showTempo(state.tempo.bpm);
 }
 function renderMixes() {

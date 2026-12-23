@@ -14,7 +14,6 @@ const CHANNELS = [
   ['Lead Gtr', GTR], ['Rhy Gtr', GTR], ['Bass', BASS],
   ['Ch 13', SPARE], ['Ch 14', SPARE], ['Ch 15', SPARE], ['Ch 16', SPARE],
 ];
-const BASS_CH        = 12;       // used by BASS MUTE
 const SUB_BUSES      = [6];      // Buses 1-5 are monitors. Never list a monitor bus here.
 
 // Mute group buttons: name and the channels each one mutes.
@@ -86,8 +85,6 @@ STRIPS.music = {
   label: 'Music', color: '#d4e157', name: '/rtn/aux/config/name', fader: ['/rtn/aux/mix/fader'], on: ['/rtn/aux/mix/on'],
 };
 STRIPS.lr = { label: 'Main LR', eq: 'lr', fader: ['/lr/mix/fader'], on: ['/lr/mix/on'] };
-
-const BASS_ID = `ch${BASS_CH}`;
 
 const MIXES = {}; // send number -> its master and the 16 channel sends feeding it
 for (const [bus, label] of Object.entries(MIX_BUSES)) {
@@ -491,9 +488,6 @@ const actions = {
     if (Object.hasOwn(EQS, target) && typeof on === 'boolean') write(EQS[target].on, 'i', on ? 1 : 0);
   },
   rtaMain() { write(RTA_SOURCE, 'i', RTA_LR); },
-  bassMute({ muted }) {
-    if (typeof muted === 'boolean') setOn(STRIPS[BASS_ID].on, !muted);
-  },
   break({ on }) {
     if (on === true) startBreak();
     else if (on === false) endBreak();
@@ -561,7 +555,6 @@ function snapshot() {
       ...view(m), fx: m.fx, sends: m.sends.map((a) => values.get(a) ?? null),
     }])),
     break: breakState,
-    bassId: BASS_ID,
     rtaSource: values.get(RTA_SOURCE) ?? null,
     rtaMain: RTA_LR,
     fxMuted: fx.includes(undefined) ? null : fx.filter((v) => v === 0).length,
