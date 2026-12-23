@@ -85,8 +85,9 @@ sock.on('message', (buf, from) => {
   }
   const value = msg.args[0];
   const type = entry ? entry.type : typeof value === 'string' ? 's' : 'f';
-  // The real mixer stores faders in 1024 steps.
-  put(msg.address, type, type === 'f' ? Math.round(value * 1023) / 1023 : value);
+  // The real mixer stores faders in 1024 steps and mix send levels in 161.
+  const top = /\/mix\/\d\d\/level$/.test(msg.address) ? 160 : 1023;
+  put(msg.address, type, type === 'f' ? Math.round(value * top) / top : value);
   console.log('SET', msg.address, value);
   for (const [k, c] of clients) {
     if (c.expires < Date.now()) clients.delete(k);

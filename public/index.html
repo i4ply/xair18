@@ -197,7 +197,13 @@
   #padShow.bad { color: #ff8088; font-size: clamp(22px, 5vh, 40px); }
   #padCancel, #padSet { font-size: clamp(18px, 4vh, 32px) !important; }
   #padSet { grid-column: span 2; background: #14803f; }
-  #tap { grid-column: span 2; border-color: var(--line); }
+  #more { position: relative; overflow: hidden; border-color: #a583f0; background: #3b1f78; }
+  #more small { color: #fff; }
+  #more span { position: relative; }
+  #more.on { background: #5a35ad; border-color: #fff; }
+  #more::before { content: ""; position: absolute; inset: 0; background: #14803f; transform: scaleX(0); transform-origin: left; }
+  #more.holding::before { transform: scaleX(1); transition: transform .6s linear; }
+  #tap { border-color: var(--line); }
   #tap.beat { background: #fff; color: #000; }
   #tap.beat small { color: #000; }
 
@@ -260,6 +266,7 @@
     <button class="big red" data-group="instruments">MUTE INSTRUMENTS<small></small></button>
     <button class="big red" id="fx">ALL FX MUTE<small></small></button>
     <button class="big" id="break">BREAK<small></small></button>
+    <button class="big" id="more"><span>MORE ME</span><small></small></button>
     <button class="big" id="tap">TAP TEMPO<small>Tap along, or hold to type</small></button>
   </section>
 </main>
@@ -498,6 +505,24 @@ onPress($('break'), () => {
 onPress($('fx'), () => {
   if (ready() && state.fxMuted != null) send({ type: 'fxMute', muted: state.fxMuted < 4 });
 });
+
+// MORE ME acts on release, so holding it to put the level back never makes it louder first.
+{
+  const el = $('more');
+  let hold = 0;
+  const stop = () => { clearTimeout(hold); hold = 0; el.classList.remove('holding'); };
+  const start = () => {
+    if (!ready() || state.more.db == null || hold) return;
+    if (state.more.db) el.classList.add('holding');
+    hold = setTimeout(() => { stop(); if (ready()) send({ type: 'moreMeReset' }); }, HOLD_MS);
+  };
+  const release = () => { if (!hold) return; stop(); if (ready()) send({ type: 'moreMe' }); };
+  el.addEventListener('pointerdown', (e) => { if (e.button === 0) start(); });
+  el.addEventListener('pointerup', release);
+  for (const t of ['pointercancel', 'pointerleave', 'blur']) el.addEventListener(t, stop);
+  el.addEventListener('keydown', (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) start(); });
+  el.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') release(); });
+}
 
 let taps = [], beat = null;
 onPress($('tap'), (e) => {
@@ -953,6 +978,11 @@ function render() {
   const n = state.fxMuted;
   press($('fx'), n === 4, n === 4 ? 'FX MUTED' : 'ALL FX MUTE',
     n == null ? 'Waiting for mixer' : n === 4 ? 'Tap to bring FX back' : n ? `${n} of 4 already muted` : 'FX returns live');
+  const m = state.more;
+  $('more').classList.toggle('on', !!m.db);
+  $('more').firstChild.textContent = m.db ? `MORE ME +${m.db}` : 'MORE ME';
+  $('more').lastChild.textContent = m.db == null ? 'Waiting for mixer' : m.off ? `${m.channel} is off in ${m.mix}`
+    : m.db ? `${m.max ? 'Max. ' : ''}Hold to put back` : m.max ? 'Already at max' : `${m.channel} in ${m.mix}`;
   if (state.tempo && !beat) showTempo(state.tempo.bpm);
 }
 function renderMixes() {
