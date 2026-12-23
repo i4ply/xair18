@@ -164,9 +164,8 @@
     background: var(--panel); border-radius: 10px; font-size: clamp(17px, 2.3vw, 34px); font-weight: 900;
   }
   #eqCanvas { flex: 1; min-height: 0; width: 100%; background: var(--panel); border-radius: 10px; touch-action: none; cursor: grab; }
-  #actions { display: grid; grid-template: 1fr 1fr / repeat(12, minmax(0, 1fr)); gap: var(--gap); min-height: 0; min-width: 0; }
+  #actions { display: grid; grid-template: 1fr 1fr / repeat(4, minmax(0, 1fr)); gap: var(--gap); min-height: 0; min-width: 0; }
   .big {
-    grid-column: span 3;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
     width: 100%; height: 100%; min-height: 0; padding: 4px 8px; border: 4px solid; line-height: 1.1;
     font-size: clamp(15px, 1.9vw, 34px); font-weight: 900; background: var(--panel); text-align: center;
@@ -174,7 +173,6 @@
   .big span { display: block; }
   .big small { font-size: clamp(12px, 1.2vw, 18px); font-weight: 700; color: var(--dim); }
   .red { border-color: var(--mute); }
-  [data-group] { grid-column: span 4; }
   .red.unmute { border-color: #35d07f; background: #0d3d24; font-size: clamp(13px, 1.6vw, 29px); }
   .red.unmute small { color: #fff; }
   #fx { background: #5c0a10; }
@@ -184,7 +182,7 @@
   /* An active mute flashes once a second so it cannot be forgotten. The white border stays solid. */
   .red.on, #fx.on { animation: flash 1s steps(1) infinite; }
   @keyframes flash { 50% { background: #5c0a10; } }
-  #break { grid-column: span 6; border-color: #4da3ff; background: #0d2f5c; }
+  #break { grid-column: span 2; border-color: #4da3ff; background: #0d2f5c; }
   #break small { color: #fff; }
   #break.on { background: #1668d8; border-color: #fff; animation: flash-blue 1s steps(1) infinite; }
   @keyframes flash-blue { 50% { background: #0d2f5c; } }
@@ -199,7 +197,7 @@
   #padShow.bad { color: #ff8088; font-size: clamp(22px, 5vh, 40px); }
   #padCancel, #padSet { font-size: clamp(18px, 4vh, 32px) !important; }
   #padSet { grid-column: span 2; background: #14803f; }
-  #tap { border-color: var(--line); }
+  #tap { grid-column: span 2; border-color: var(--line); }
   #tap.beat { background: #fff; color: #000; }
   #tap.beat small { color: #000; }
 
@@ -260,8 +258,8 @@
     <button class="big red" data-group="all">MUTE ALL<small></small></button>
     <button class="big red" data-group="drums">MUTE DRUMS<small></small></button>
     <button class="big red" data-group="instruments">MUTE INSTRUMENTS<small></small></button>
-    <button class="big" id="break">BREAK<small></small></button>
     <button class="big red" id="fx">ALL FX MUTE<small></small></button>
+    <button class="big" id="break">BREAK<small></small></button>
     <button class="big" id="tap">TAP TEMPO<small>Tap along, or hold to type</small></button>
   </section>
 </main>
